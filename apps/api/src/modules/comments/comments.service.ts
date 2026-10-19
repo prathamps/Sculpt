@@ -4,6 +4,7 @@ import {
 	CommentAttachment,
 	MediaType,
 	ProjectRole,
+	UserKind,
 } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
 import { ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors"
@@ -15,6 +16,7 @@ import { roleMeets } from "../projects/access"
 import { storage } from "../../storage"
 import { forgetProjectAssets } from "../media/media-access.service"
 import { PageRequest, Paginated, paginated } from "../../lib/pagination"
+import { announceCommentCreated } from "./comment-events"
 
 export const DEFAULT_COMMENT_PAGE_SIZE = 50
 
@@ -25,10 +27,10 @@ export const INTERNAL_COMMENT_ROLES: ProjectRole[] = ["EDITOR", "OWNER"]
 export const canSeeInternalComments = (role: ProjectRole | null): boolean =>
 	roleMeets(role, INTERNAL_COMMENT_MIN_ROLE)
 
-const commentRoom = (imageVersionId: string, internal: boolean): string =>
+const commentRoom = (assetVersionId: string, internal: boolean): string =>
 	internal
-		? internalVersionRoom(imageVersionId)
-		: `imageVersion:${imageVersionId}`
+		? internalVersionRoom(assetVersionId)
+		: `assetVersion:${assetVersionId}`
 
 const MENTION_INCLUDE = {
 	select: {
@@ -38,7 +40,7 @@ const MENTION_INCLUDE = {
 } as const
 
 const COMMENT_AUTHOR_SELECT = {
-	select: { id: true, name: true, email: true, avatarUrl: true },
+	select: { id: true, name: true, email: true, avatarUrl: true, kind: true },
 } as const
 
 export type CommentAuthor = {
@@ -46,6 +48,7 @@ export type CommentAuthor = {
 	name: string | null
 	email: string
 	avatarUrl: string | null
+	kind?: UserKind
 }
 
 type CommentMentionSummary = {
@@ -133,34 +136,44 @@ const clampToDuration = (
 interface ReplyThread {
 	rootId: string
 	repliedToAuthorId: string
+	internal: boolean
+}
+
+const agentUserIdsAmong = async (userIds: string[]): Promise<Set<string>> => {
+	if (userIds.length === 0) return new Set()
+	const agents = await prisma.user.findMany({
+		where: { id: { in: userIds }, kind: "AGENT" },
+		select: { id: true },
+	})
+	return new Set(agents.map((agent) => agent.id))
 }
 
 interface VersionContext {
 	mediaType: MediaType
 	duration: number | null
-	imageId: string
-	imageName: string
+	assetId: string
+	assetName: string
 	projectId: string
 }
 
 const versionContext = async (
-	imageVersionId: string
+	assetVersionId: string
 ): Promise<VersionContext> => {
-	const version = await prisma.imageVersion.findUnique({
-		where: { id: imageVersionId },
+	const version = await prisma.assetVersion.findUnique({
+		where: { id: assetVersionId },
 		select: {
 			mediaType: true,
 			duration: true,
-			image: { select: { id: true, name: true, projectId: true } },
+			asset: { select: { id: true, name: true, projectId: true } },
 		},
 	})
-	if (!version) throw new NotFoundError("Image version not found")
+	if (!version) throw new NotFoundError("Version not found")
 	return {
 		mediaType: version.mediaType,
 		duration: version.duration,
-		imageId: version.image.id,
-		imageName: version.image.name,
-		projectId: version.image.projectId,
+		assetId: version.asset.id,
+		assetName: version.asset.name,
+		projectId: version.asset.projectId,
 	}
 }
 
@@ -268,25 +281,26 @@ const mentionableMembers = async (
 
 const replyThread = async (
 	parentId: string | null | undefined,
-	imageVersionId: string
+	assetVersionId: string
 ): Promise<ReplyThread | null> => {
 	if (!parentId) return null
 	const parent = await prisma.comment.findUnique({
 		where: { id: parentId },
-		select: { imageVersionId: true, parentId: true, userId: true },
+		select: { assetVersionId: true, parentId: true, userId: true, internal: true, parent: { select: { internal: true } } },
 	})
-	if (!parent || parent.imageVersionId !== imageVersionId) {
+	if (!parent || parent.assetVersionId !== assetVersionId) {
 		throw new NotFoundError("Parent comment not found")
 	}
 	return {
 		rootId: parent.parentId ?? parentId,
 		repliedToAuthorId: parent.userId,
+		internal: parent.internal || !!parent.parent?.internal,
 	}
 }
 
 export const createComment = async (data: {
 	content: string
-	imageVersionId: string
+	assetVersionId: string
 	userId: string
 	parentId?: string | null
 	annotation?: JsonValue | null
@@ -298,7 +312,7 @@ export const createComment = async (data: {
 	internal?: boolean
 	authorRole?: ProjectRole | null
 }): Promise<Comment> => {
-	const version = await versionContext(data.imageVersionId)
+	const version = await versionContext(data.assetVersionId)
 	const anchors = validateAnchors(version, {
 		timestamp: data.timestamp ?? null,
 		timestampEnd: data.timestampEnd ?? null,
@@ -306,7 +320,7 @@ export const createComment = async (data: {
 		modelAnchor: data.modelAnchor ?? null,
 	})
 
-	const thread = await replyThread(data.parentId, data.imageVersionId)
+	const thread = await replyThread(data.parentId, data.assetVersionId)
 
 	if (data.internal && !canSeeInternalComments(data.authorRole ?? null)) {
 		throw new ForbiddenError(
@@ -323,7 +337,7 @@ export const createComment = async (data: {
 	const comment = await prisma.comment.create({
 		data: {
 			content: data.content,
-			imageVersionId: data.imageVersionId,
+			assetVersionId: data.assetVersionId,
 			userId: data.userId,
 			parentId: thread?.rootId ?? null,
 			annotation: data.annotation,
@@ -348,18 +362,31 @@ export const createComment = async (data: {
 		isLikedByCurrentUser: false,
 	}
 
-	io.to(commentRoom(data.imageVersionId, comment.internal)).emit(
+	io.to(commentRoom(data.assetVersionId, comment.internal)).emit(
 		"new-comment",
 		commentWithExtras
 	)
+
+	const agentUserIds = await agentUserIdsAmong([
+		...mentionedUserIds,
+		...(thread?.repliedToAuthorId ? [thread.repliedToAuthorId] : []),
+	])
+	const isAgent = (userId: string | null) => !!userId && agentUserIds.has(userId)
 
 	await handleCommentNotifications(
 		comment,
 		data.userId,
 		version,
-		mentionedUserIds,
-		thread?.repliedToAuthorId ?? null
+		mentionedUserIds.filter((userId) => !isAgent(userId)),
+		isAgent(thread?.repliedToAuthorId ?? null) ? null : thread?.repliedToAuthorId ?? null
 	)
+
+	await announceCommentCreated({
+		comment,
+		authorId: data.userId,
+		mentionedAgentUserIds: mentionedUserIds.filter(isAgent),
+		inInternalThread: !!thread?.internal,
+	})
 
 	return comment
 }
@@ -373,7 +400,7 @@ export const attachToComment = async (
 		where: { id: commentId },
 		select: {
 			userId: true,
-			imageVersionId: true,
+			assetVersionId: true,
 			internal: true,
 			_count: { select: { attachments: true } },
 		},
@@ -398,11 +425,11 @@ export const attachToComment = async (
 		orderBy: { createdAt: "asc" },
 	})
 
-	io.to(commentRoom(comment.imageVersionId, comment.internal)).emit(
+	io.to(commentRoom(comment.assetVersionId, comment.internal)).emit(
 		"comment-updated",
 		{
 			id: commentId,
-			imageVersionId: comment.imageVersionId,
+			assetVersionId: comment.assetVersionId,
 			attachments,
 		}
 	)
@@ -413,21 +440,21 @@ export const attachToComment = async (
 export const versionIdOfComment = async (commentId: string): Promise<string> => {
 	const comment = await prisma.comment.findUnique({
 		where: { id: commentId },
-		select: { imageVersionId: true },
+		select: { assetVersionId: true },
 	})
 	if (!comment) throw new NotFoundError("Comment not found")
-	return comment.imageVersionId
+	return comment.assetVersionId
 }
 
-export const getCommentsByImageVersionId = async (
-	imageVersionId: string,
+export const getCommentsByAssetVersionId = async (
+	assetVersionId: string,
 	currentUserId?: string,
 	callerRole?: ProjectRole | null,
 	page: PageRequest = { page: 1, pageSize: DEFAULT_COMMENT_PAGE_SIZE }
 ): Promise<Paginated<CommentWithLikesAndUser>> => {
 	const internalVisible = canSeeInternalComments(callerRole ?? null)
 	const visibility = internalVisible ? {} : { internal: false }
-	const where = { imageVersionId, parentId: null, ...visibility }
+	const where = { assetVersionId, parentId: null, ...visibility }
 
 	const [total, comments] = await Promise.all([
 		prisma.comment.count({ where }),
@@ -508,10 +535,10 @@ export const updateComment = async (
 	})
 
 	io.to(
-		commentRoom(existingComment.imageVersionId, existingComment.internal)
+		commentRoom(existingComment.assetVersionId, existingComment.internal)
 	).emit("comment-updated", {
 		...withLikeCount(updatedComment),
-		imageVersionId: existingComment.imageVersionId,
+		assetVersionId: existingComment.assetVersionId,
 	})
 
 	return { ...withLikeCount(updatedComment), revisionId }
@@ -552,7 +579,7 @@ export const deleteComment = async (
 		select: {
 			id: true,
 			userId: true,
-			imageVersionId: true,
+			assetVersionId: true,
 			internal: true,
 			attachments: { select: { url: true } },
 			replies: { select: { attachments: { select: { url: true } } } },
@@ -580,11 +607,11 @@ export const deleteComment = async (
 		await Promise.all(attachmentUrls.map((url) => storage.remove(url)))
 	}
 
-	io.to(commentRoom(comment.imageVersionId, comment.internal)).emit(
+	io.to(commentRoom(comment.assetVersionId, comment.internal)).emit(
 		"comment-deleted",
 		{
 			id: commentId,
-			imageVersionId: comment.imageVersionId,
+			assetVersionId: comment.assetVersionId,
 		}
 	)
 
@@ -597,7 +624,7 @@ export const toggleLike = async (
 ): Promise<{ liked: boolean; count: number }> => {
 	const comment = await prisma.comment.findUnique({
 		where: { id: commentId },
-		select: { userId: true, imageVersionId: true, internal: true },
+		select: { userId: true, assetVersionId: true, internal: true },
 	})
 	if (!comment) throw new NotFoundError("Comment not found")
 
@@ -616,14 +643,14 @@ export const toggleLike = async (
 		}
 	})
 
-	io.to(commentRoom(comment.imageVersionId, comment.internal)).emit(
+	io.to(commentRoom(comment.assetVersionId, comment.internal)).emit(
 		"comment-like-updated",
 		{
 			id: commentId,
 			liked,
 			count,
 			userId,
-			imageVersionId: comment.imageVersionId,
+			assetVersionId: comment.assetVersionId,
 		}
 	)
 
@@ -634,7 +661,7 @@ export const toggleLike = async (
 			metadata: {
 				type: "like",
 				commentId,
-				imageVersionId: comment.imageVersionId,
+				assetVersionId: comment.assetVersionId,
 			},
 		}).catch((error) =>
 			logger.error("Comment like notification failed", error)
@@ -650,9 +677,9 @@ export const announceCommentUpdated = async (commentId: string): Promise<void> =
 		include: { user: COMMENT_AUTHOR_SELECT, ...LIKE_SUMMARY },
 	})
 	if (!comment) return
-	io.to(commentRoom(comment.imageVersionId, comment.internal)).emit("comment-updated", {
+	io.to(commentRoom(comment.assetVersionId, comment.internal)).emit("comment-updated", {
 		...withLikeCount(comment),
-		imageVersionId: comment.imageVersionId,
+		assetVersionId: comment.assetVersionId,
 	})
 }
 
@@ -666,11 +693,11 @@ export const setCommentResolved = async (
 		include: { user: COMMENT_AUTHOR_SELECT, ...LIKE_SUMMARY },
 	})
 
-	io.to(commentRoom(updated.imageVersionId, updated.internal)).emit(
+	io.to(commentRoom(updated.assetVersionId, updated.internal)).emit(
 		"comment-updated",
 		{
 			...withLikeCount(updated),
-			imageVersionId: updated.imageVersionId,
+			assetVersionId: updated.assetVersionId,
 		}
 	)
 
@@ -687,7 +714,7 @@ export const toggleResolved = async (
 		select: {
 			userId: true,
 			resolved: true,
-			imageVersionId: true,
+			assetVersionId: true,
 			internal: true,
 		},
 	})
@@ -744,7 +771,7 @@ const handleCommentNotifications = async (
 					metadata: {
 						type: "mention",
 						commentId: comment.id,
-						imageVersionId: comment.imageVersionId,
+						assetVersionId: comment.assetVersionId,
 					},
 				}).catch((error) =>
 					logger.error("Mention notification failed", error, {
@@ -776,7 +803,7 @@ const handleCommentNotifications = async (
 					metadata: {
 						type: "comment_reply",
 						commentId: comment.id,
-						imageVersionId: comment.imageVersionId,
+						assetVersionId: comment.assetVersionId,
 					},
 				})
 			}
@@ -784,15 +811,15 @@ const handleCommentNotifications = async (
 			notificationService.createProjectNotification({
 				projectId: version.projectId,
 				content: comment.internal
-					? `${authorName} left an internal note on "${version.imageName}"`
-					: `${authorName} commented on image "${version.imageName}"`,
+					? `${authorName} left an internal note on "${version.assetName}"`
+					: `${authorName} commented on "${version.assetName}"`,
 				excludeUserIds: [currentUserId, ...recipients],
 				...(comment.internal ? { onlyRoles: INTERNAL_COMMENT_ROLES } : {}),
 				metadata: {
 					type: "new_comment",
 					commentId: comment.id,
-					imageVersionId: comment.imageVersionId,
-					imageId: version.imageId,
+					assetVersionId: comment.assetVersionId,
+					assetId: version.assetId,
 					projectId: version.projectId,
 				},
 			})

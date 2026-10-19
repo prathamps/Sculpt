@@ -6,11 +6,11 @@ import Link from "next/link"
 import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { authToasts, errorUtils } from "@/lib/auth-toasts"
+import { authToasts, errorUtils } from "@/features/auth/auth-toasts"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { Label } from "@/components/ui/label"
-import { OAuthButtons } from "@/components/OAuthButtons"
-import { requestedDestination, withDestination } from "@/lib/sign-in-destination"
+import { OAuthButtons } from "@/features/auth/OAuthButtons"
+import { requestedDestination, withDestination } from "@/features/auth/sign-in-destination"
 
 export default function RegisterPage() {
 	const [name, setName] = useState("")

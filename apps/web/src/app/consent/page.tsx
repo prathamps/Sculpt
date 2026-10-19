@@ -31,7 +31,7 @@ import {
 	identityWarningFor,
 	initialConsentSelection,
 	integrationsApi,
-} from "@/lib/integrations"
+} from "@/features/account/integrations"
 
 const AUTHORIZATION_ERRORS: Record<string, string> = {
 	missing_client: "The app did not say who it is, so Sculpt cannot connect it.",

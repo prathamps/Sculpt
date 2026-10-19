@@ -34,7 +34,7 @@ export const checkRevisionItem = async (req: Request, res: Response): Promise<vo
 			targetId: commentId,
 			actorId: userId,
 			metadata: {
-				imageVersionId: versionId,
+				assetVersionId: versionId,
 				status: result.status,
 				resolved: result.resolved,
 				previousStatus: result.previous?.status ?? null,
@@ -58,7 +58,7 @@ export const uncheckRevisionItem = async (req: Request, res: Response): Promise<
 			targetType: "comment",
 			targetId: commentId,
 			actorId: userId,
-			metadata: { imageVersionId: versionId, cleared: result.cleared },
+			metadata: { assetVersionId: versionId, cleared: result.cleared },
 			ipAddress: requestIp(req),
 		})
 		res.status(204).end()

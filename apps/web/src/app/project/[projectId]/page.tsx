@@ -3,18 +3,18 @@
 import { useAuth } from "@/context/AuthContext"
 import { useRouter, useParams } from "next/navigation"
 import { useEffect, useState, useCallback } from "react"
-import { CreateProjectModal } from "@/components/CreateProjectModal"
-import { ImageUploadModal } from "@/components/ImageUploadModal"
-import { ProjectSidebar } from "@/components/ProjectSidebar"
-import { ProjectContentView } from "@/components/ProjectContentView"
-import { Header } from "@/components/Header"
+import { CreateProjectModal } from "@/features/projects/CreateProjectModal"
+import { AssetUploadModal } from "@/features/media/AssetUploadModal"
+import { ProjectSidebar } from "@/features/projects/ProjectSidebar"
+import { ProjectContentView } from "@/features/projects/ProjectContentView"
+import { Header } from "@/features/shell/Header"
 import { Project, ProjectRole } from "@/types"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Paginated, api } from "@/lib/api"
 import { describeError } from "@/lib/errors"
 import { roleAtLeast } from "@/lib/utils"
-import { useProjectFolders } from "@/hooks/useProjectFolders"
+import { useProjectFolders } from "@/features/media/useProjectFolders"
 
 export default function ProjectPage() {
 	const { loading, isAuthenticated } = useAuth()
@@ -150,7 +150,7 @@ export default function ProjectPage() {
 						router.push(`/project/${newProject.id}`)
 					}}
 				/>
-				<ImageUploadModal
+				<AssetUploadModal
 					isOpen={isUploadModalOpen}
 					onClose={() => setUploadModalOpen(false)}
 					onUploadComplete={() => {

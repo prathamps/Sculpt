@@ -12,14 +12,17 @@ vi.mock("../../lib/prisma", () => ({
 			create: vi.fn(),
 			delete: vi.fn(),
 		},
-		imageVersion: {
+		assetVersion: {
 			findUnique: vi.fn(),
 		},
-		image: {
+		asset: {
 			findUnique: vi.fn(),
 		},
 		projectMember: {
 			findMany: vi.fn(),
+		},
+		user: {
+			findMany: vi.fn().mockResolvedValue([]),
 		},
 		commentAttachment: {
 			createMany: vi.fn(),
@@ -38,8 +41,8 @@ vi.mock("../projects/access", async (importOriginal) => {
 
 vi.mock("../../realtime/socket", () => ({
 	io: { to: vi.fn(() => ({ emit: emitMock })) },
-	internalVersionRoom: (imageVersionId: string) =>
-		`imageVersion:${imageVersionId}:internal`,
+	internalVersionRoom: (assetVersionId: string) =>
+		`assetVersion:${assetVersionId}:internal`,
 }))
 
 vi.mock("../../storage", async () => {
@@ -55,6 +58,8 @@ vi.mock("../media/media-access.service", () => ({
 	forgetProjectAssets: vi.fn(),
 }))
 
+vi.mock("./comment-events", () => ({ announceCommentCreated: vi.fn().mockResolvedValue(undefined) }))
+
 vi.mock("../notifications/notification.service", () => ({
 	createNotification: vi.fn(),
 	createProjectNotification: vi.fn(),
@@ -64,6 +69,7 @@ import { prisma } from "../../lib/prisma"
 import { io } from "../../realtime/socket"
 import { getVersionProjectId } from "../projects/access"
 import * as notificationService from "../notifications/notification.service"
+import { announceCommentCreated } from "./comment-events"
 import * as commentsService from "./comments.service"
 import { storage } from "../../storage"
 import { forgetProjectAssets } from "../media/media-access.service"
@@ -80,21 +86,21 @@ describe("commentsService.createComment anchors", () => {
 		vi.clearAllMocks()
 		mocked.comment.create.mockResolvedValue({
 			id: "c1",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			parentId: null,
 			user: { name: "A" },
 		} as never)
-		mocked.image.findUnique.mockResolvedValue(null)
+		mocked.asset.findUnique.mockResolvedValue(null)
 	})
 
 	const mockVersion = (
 		mediaType: "IMAGE" | "VIDEO" | "PDF" | "MODEL",
 		duration: number | null = null
 	) =>
-		mocked.imageVersion.findUnique.mockResolvedValue({
+		mocked.assetVersion.findUnique.mockResolvedValue({
 			mediaType,
 			duration,
-			image: { id: "img1", name: "shot.png", projectId: "p1" },
+			asset: { id: "img1", name: "shot.png", projectId: "p1" },
 		} as never)
 
 	const create = (anchors: {
@@ -105,13 +111,13 @@ describe("commentsService.createComment anchors", () => {
 	}) =>
 		commentsService.createComment({
 			content: "hi",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			userId: "u1",
 			...anchors,
 		})
 
 	it("rejects comments on unknown versions", async () => {
-		mocked.imageVersion.findUnique.mockResolvedValue(null)
+		mocked.assetVersion.findUnique.mockResolvedValue(null)
 		await expect(create({})).rejects.toBeInstanceOf(NotFoundError)
 	})
 
@@ -280,7 +286,7 @@ describe("commentsService.createComment anchors", () => {
 	it("emits the new comment to the version room", async () => {
 		mockVersion("VIDEO", 60)
 		await create({ timestamp: 5, timestampEnd: 9 })
-		expect(io.to).toHaveBeenCalledWith("imageVersion:v1")
+		expect(io.to).toHaveBeenCalledWith("assetVersion:v1")
 		expect(emitMock).toHaveBeenCalledWith(
 			"new-comment",
 			expect.objectContaining({ id: "c1" })
@@ -298,16 +304,16 @@ describe("commentsService.createComment mentions", () => {
 		mockedNotifications.createProjectNotification.mockResolvedValue(undefined)
 		mocked.comment.create.mockResolvedValue({
 			id: "c1",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			parentId: null,
 			user: { name: "Ada" },
 		} as never)
-		mocked.imageVersion.findUnique.mockResolvedValue({
+		mocked.assetVersion.findUnique.mockResolvedValue({
 			mediaType: "IMAGE",
 			duration: null,
-			image: { id: "img1", name: "shot.png", projectId: "p1" },
+			asset: { id: "img1", name: "shot.png", projectId: "p1" },
 		} as never)
-		mocked.image.findUnique.mockResolvedValue({
+		mocked.asset.findUnique.mockResolvedValue({
 			projectId: "p1",
 			name: "hero.png",
 		} as never)
@@ -320,7 +326,7 @@ describe("commentsService.createComment mentions", () => {
 	const createWithMentions = (mentionedUserIds: string[]) =>
 		commentsService.createComment({
 			content: "hi @Member",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			userId: "u1",
 			mentionedUserIds,
 		})
@@ -357,6 +363,16 @@ describe("commentsService.createComment mentions", () => {
 		)
 	})
 
+	it("hands agent mentions to the agent dispatcher instead of notifying them", async () => {
+		mocked.user.findMany.mockResolvedValueOnce([{ id: "agent1" }] as never)
+		mocked.projectMember.findMany.mockResolvedValue([{ userId: "member1" }, { userId: "agent1" }] as never)
+
+		await createWithMentions(["member1", "agent1"])
+
+		expect(mockedNotifications.createNotification).not.toHaveBeenCalledWith(expect.objectContaining({ userId: "agent1" }))
+		expect(announceCommentCreated).toHaveBeenCalledWith(expect.objectContaining({ authorId: "u1", mentionedAgentUserIds: ["agent1"] }))
+	})
+
 	it("skips membership lookup entirely without mentions", async () => {
 		await createWithMentions([])
 
@@ -370,12 +386,12 @@ describe("commentsService.createComment mentions", () => {
 
 	it("does not double-notify a mentioned parent author on a reply", async () => {
 		mocked.comment.findUnique.mockResolvedValue({
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			userId: "parent-author",
 		} as never)
 		mocked.comment.create.mockResolvedValue({
 			id: "c2",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			parentId: "c1",
 			user: { name: "Ada" },
 		} as never)
@@ -385,7 +401,7 @@ describe("commentsService.createComment mentions", () => {
 
 		await commentsService.createComment({
 			content: "hi",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			userId: "u1",
 			parentId: "c1",
 			mentionedUserIds: ["parent-author"],
@@ -404,29 +420,29 @@ describe("commentsService.createComment parent threading", () => {
 		vi.clearAllMocks()
 		mocked.comment.create.mockResolvedValue({
 			id: "c1",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			parentId: "p1",
 			user: { name: "A" },
 		} as never)
-		mocked.image.findUnique.mockResolvedValue(null)
-		mocked.imageVersion.findUnique.mockResolvedValue({
+		mocked.asset.findUnique.mockResolvedValue(null)
+		mocked.assetVersion.findUnique.mockResolvedValue({
 			mediaType: "IMAGE",
 			duration: null,
-			image: { id: "img1", name: "shot.png", projectId: "p1" },
+			asset: { id: "img1", name: "shot.png", projectId: "p1" },
 		} as never)
 	})
 
 	const createReply = (parentId: string) =>
 		commentsService.createComment({
 			content: "hi",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			userId: "u1",
 			parentId,
 		})
 
 	it("rejects a parent that belongs to another image version", async () => {
 		mocked.comment.findUnique.mockResolvedValue({
-			imageVersionId: "other-version",
+			assetVersionId: "other-version",
 		} as never)
 
 		await expect(createReply("p1")).rejects.toBeInstanceOf(NotFoundError)
@@ -442,7 +458,7 @@ describe("commentsService.createComment parent threading", () => {
 
 	it("accepts a parent from the same image version", async () => {
 		mocked.comment.findUnique.mockResolvedValue({
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			userId: "author",
 		} as never)
 
@@ -460,13 +476,13 @@ describe("commentsService.createComment parent threading", () => {
 
 	it("files a reply to a reply under the thread root so it stays visible", async () => {
 		mocked.comment.findUnique.mockResolvedValue({
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			parentId: "root",
 			userId: "reply-author",
 		} as never)
 		mocked.comment.create.mockResolvedValue({
 			id: "c9",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			parentId: "root",
 			user: { name: "Ada" },
 		} as never)
@@ -495,19 +511,19 @@ describe("comments service internal comments", () => {
 		vi.clearAllMocks()
 		mockedNotifications.createNotification.mockResolvedValue({} as never)
 		mockedNotifications.createProjectNotification.mockResolvedValue(undefined)
-		mocked.imageVersion.findUnique.mockResolvedValue({
+		mocked.assetVersion.findUnique.mockResolvedValue({
 			mediaType: "IMAGE",
 			duration: null,
-			image: { id: "img1", name: "shot.png", projectId: "p1" },
+			asset: { id: "img1", name: "shot.png", projectId: "p1" },
 		} as never)
-		mocked.image.findUnique.mockResolvedValue({
+		mocked.asset.findUnique.mockResolvedValue({
 			projectId: "p1",
 			name: "hero.png",
 		} as never)
 		mockedAccess.mockResolvedValue("p1")
 		mocked.comment.create.mockResolvedValue({
 			id: "c1",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			parentId: null,
 			internal: true,
 			user: { name: "Ada" },
@@ -517,7 +533,7 @@ describe("comments service internal comments", () => {
 	const post = (internal: boolean, authorRole: "VIEWER" | "MEMBER" | "EDITOR") =>
 		commentsService.createComment({
 			content: "internal note",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			userId: "u1",
 			internal,
 			authorRole,
@@ -549,19 +565,19 @@ describe("comments service internal comments", () => {
 	it("emits an internal comment to the internal room only", async () => {
 		await post(true, "EDITOR")
 
-		expect(io.to).toHaveBeenCalledWith("imageVersion:v1:internal")
-		expect(io.to).not.toHaveBeenCalledWith("imageVersion:v1")
+		expect(io.to).toHaveBeenCalledWith("assetVersion:v1:internal")
+		expect(io.to).not.toHaveBeenCalledWith("assetVersion:v1")
 	})
 
 	it("hides internal comments from readers below EDITOR", async () => {
 		mocked.comment.findMany.mockResolvedValue([] as never)
 		mocked.comment.count.mockResolvedValue(0 as never)
 
-		await commentsService.getCommentsByImageVersionId("v1", "u1", "MEMBER")
+		await commentsService.getCommentsByAssetVersionId("v1", "u1", "MEMBER")
 
 		expect(mocked.comment.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: { imageVersionId: "v1", parentId: null, internal: false },
+				where: { assetVersionId: "v1", parentId: null, internal: false },
 			})
 		)
 	})
@@ -570,11 +586,11 @@ describe("comments service internal comments", () => {
 		mocked.comment.findMany.mockResolvedValue([] as never)
 		mocked.comment.count.mockResolvedValue(0 as never)
 
-		await commentsService.getCommentsByImageVersionId("v1", "u1", "EDITOR")
+		await commentsService.getCommentsByAssetVersionId("v1", "u1", "EDITOR")
 
 		expect(mocked.comment.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: { imageVersionId: "v1", parentId: null },
+				where: { assetVersionId: "v1", parentId: null },
 			})
 		)
 	})
@@ -594,7 +610,7 @@ describe("commentsService.attachToComment", () => {
 
 	const existing = (attachments: number, userId = "author") => ({
 		userId,
-		imageVersionId: "v1",
+		assetVersionId: "v1",
 		internal: false,
 		_count: { attachments },
 	})
@@ -648,7 +664,7 @@ describe("commentsService.attachToComment", () => {
 
 		await commentsService.attachToComment("c1", "author", [file])
 
-		expect(io.to).toHaveBeenCalledWith("imageVersion:v1:internal")
+		expect(io.to).toHaveBeenCalledWith("assetVersion:v1:internal")
 	})
 })
 
@@ -667,7 +683,7 @@ describe("commentsService.toggleResolved", () => {
 		mocked.comment.findUnique.mockResolvedValue({
 			userId: "author",
 			resolved: false,
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 		} as never)
 
 		await expect(
@@ -680,12 +696,12 @@ describe("commentsService.toggleResolved", () => {
 		mocked.comment.findUnique.mockResolvedValue({
 			userId: "author",
 			resolved: false,
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 		} as never)
 		mocked.comment.update.mockResolvedValue({
 			id: "c1",
 			resolved: true,
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 			internal: false,
 			_count: { likes: 0 },
 		} as never)
@@ -696,10 +712,10 @@ describe("commentsService.toggleResolved", () => {
 		expect(mocked.comment.update).toHaveBeenCalledWith(
 			expect.objectContaining({ data: { resolved: true } })
 		)
-		expect(io.to).toHaveBeenCalledWith("imageVersion:v1")
+		expect(io.to).toHaveBeenCalledWith("assetVersion:v1")
 		expect(emitMock).toHaveBeenCalledWith(
 			"comment-updated",
-			expect.objectContaining({ id: "c1", imageVersionId: "v1" })
+			expect.objectContaining({ id: "c1", assetVersionId: "v1" })
 		)
 	})
 })
@@ -711,7 +727,7 @@ describe("comments service moderation", () => {
 		id: "c1",
 		userId: "author",
 		resolved: false,
-		imageVersionId: "v1",
+		assetVersionId: "v1",
 		internal: false,
 		attachments: [],
 		replies: [],

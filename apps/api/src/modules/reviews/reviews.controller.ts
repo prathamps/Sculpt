@@ -6,31 +6,32 @@ import { recordAudit, requestIp } from "../audit/audit.service"
 import * as notificationService from "../notifications/notification.service"
 import { prisma } from "../../lib/prisma"
 import { AuthenticatedUser } from "../../types"
+import { AuditTarget } from "../audit/audit-targets"
 
 const describeDecision = (decision: string): string =>
 	decision === "APPROVED" ? "approved" : "requested changes on"
 
 const notifyProject = async (
-	imageVersionId: string,
+	assetVersionId: string,
 	actor: AuthenticatedUser,
 	decision: string
 ): Promise<void> => {
-	const version = await prisma.imageVersion.findUnique({
-		where: { id: imageVersionId },
+	const version = await prisma.assetVersion.findUnique({
+		where: { id: assetVersionId },
 		select: {
 			versionName: true,
-			image: { select: { id: true, name: true, projectId: true } },
+			asset: { select: { id: true, name: true, projectId: true } },
 		},
 	})
 	if (!version) return
 
 	notificationService.createProjectNotification({
-		projectId: version.image.projectId,
+		projectId: version.asset.projectId,
 		excludeUserIds: [actor.id],
-		content: `${actor.name || actor.email} ${describeDecision(decision)} ${version.image.name} (${version.versionName})`,
+		content: `${actor.name || actor.email} ${describeDecision(decision)} ${version.asset.name} (${version.versionName})`,
 		metadata: {
-			imageId: version.image.id,
-			imageVersionId,
+			assetId: version.asset.id,
+			assetVersionId,
 			type: "review",
 		},
 	})
@@ -46,7 +47,7 @@ export const recordDecision = async (
 		const { decision, note } = req.body
 
 		const result = await reviewService.recordDecision({
-			imageVersionId: versionId,
+			assetVersionId: versionId,
 			userId,
 			decision,
 			note,
@@ -54,7 +55,7 @@ export const recordDecision = async (
 
 		await recordAudit({
 			action: "review.decision_recorded",
-			targetType: "image_version",
+			targetType: AuditTarget.assetVersionChange,
 			targetId: versionId,
 			actorId: userId,
 			metadata: { decision },
@@ -82,7 +83,7 @@ export const withdrawDecision = async (
 
 		await recordAudit({
 			action: "review.reopened",
-			targetType: "image_version",
+			targetType: AuditTarget.assetVersionChange,
 			targetId: req.params.versionId,
 			actorId: userId,
 			ipAddress: requestIp(req),
@@ -119,7 +120,7 @@ export const setDueDate = async (
 		)
 		await recordAudit({
 			action: "review.due_date_changed",
-			targetType: "imageVersion",
+			targetType: AuditTarget.assetVersion,
 			targetId: req.params.versionId,
 			actorId: userId,
 			metadata: { projectId, dueAt: dueAt ?? null },

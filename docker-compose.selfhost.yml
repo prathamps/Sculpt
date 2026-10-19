@@ -102,6 +102,10 @@ services:
       MCP_RESOURCE_URL: ${MCP_RESOURCE_URL:-${MCP_CLIENT_SECRET:+http://localhost:3002/mcp}}
       MCP_CLIENT_SECRET: ${MCP_CLIENT_SECRET:-}
       OAUTH_DYNAMIC_REGISTRATION: ${OAUTH_DYNAMIC_REGISTRATION:-true}
+      WORKER_MODE: ${WORKER_MODE:-inline}
+      RENDER_CONCURRENCY: ${RENDER_CONCURRENCY:-2}
+      AGENT_CONCURRENCY: ${AGENT_CONCURRENCY:-2}
+      EDIT_PROVIDERS: ${EDIT_PROVIDERS:-}
       NODE_ENV: production
     volumes:
       - sculpt_uploads:/app/uploads
@@ -151,6 +155,37 @@ services:
       NODE_ENV: production
     ports:
       - "${MCP_PORT:-3002}:3002"
+
+  # Optional: run quick-edit renders and hosted agents in their own container.
+  # Start with --profile worker and set WORKER_MODE=external so the API stops
+  # running jobs itself.
+  worker:
+    build: ./apps/api
+    profiles: ["worker"]
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://sculpt:${POSTGRES_PASSWORD}@postgres:5432/sculpt
+      DIRECT_URL: postgresql://sculpt:${POSTGRES_PASSWORD}@postgres:5432/sculpt
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET to a long random string, e.g. openssl rand -base64 48}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      API_URL: ${API_URL:-http://localhost:3001}
+      INTERNAL_API_URL: http://api:3001
+      ALLOW_INSECURE_HTTP: ${ALLOW_INSECURE_HTTP:-false}
+      RENDER_CONCURRENCY: ${RENDER_CONCURRENCY:-2}
+      AGENT_CONCURRENCY: ${AGENT_CONCURRENCY:-2}
+      EDIT_PROVIDERS: ${EDIT_PROVIDERS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      NODE_ENV: production
+    volumes:
+      - sculpt_uploads:/app/uploads
 
   caddy:
     image: caddy:2-alpine

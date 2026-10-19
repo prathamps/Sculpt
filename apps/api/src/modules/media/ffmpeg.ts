@@ -33,14 +33,21 @@ const reportableFailure = (stderr: string): string => {
 const run = (
 	binary: string | null,
 	args: string[],
-	timeoutMs: number
+	timeoutMs: number,
+	signal?: AbortSignal
 ): Promise<string> =>
 	new Promise((resolve, reject) => {
 		if (!binary) {
 			reject(new Error("ffmpeg binaries are not installed"))
 			return
 		}
+		if (signal?.aborted) {
+			reject(new Error(`ffmpeg was not started: ${String(signal.reason)}`))
+			return
+		}
 		const child = spawn(binary, args, { windowsHide: true })
+		const stopOnAbort = () => child.kill("SIGKILL")
+		signal?.addEventListener("abort", stopOnAbort, { once: true })
 		let stdout = ""
 		let stderr = ""
 		let timedOut = false
@@ -52,11 +59,15 @@ const run = (
 		child.stderr.on("data", (chunk) => (stderr += chunk))
 		child.on("error", (error) => {
 			clearTimeout(killTimer)
+			signal?.removeEventListener("abort", stopOnAbort)
 			reject(error)
 		})
 		child.on("close", (code) => {
 			clearTimeout(killTimer)
-			if (timedOut) {
+			signal?.removeEventListener("abort", stopOnAbort)
+			if (signal?.aborted) {
+				reject(new Error(`ffmpeg was stopped: ${String(signal.reason)}`))
+			} else if (timedOut) {
 				reject(new Error(`ffmpeg was killed after ${timeoutMs}ms`))
 			} else if (code === 0) {
 				resolve(stdout)
@@ -319,4 +330,21 @@ export const capturePosterFrame = async (
 		],
 		STILL_RENDER_TIMEOUT_MS
 	)
+}
+
+export const runFfmpeg = async (args: string[], signal?: AbortSignal): Promise<void> => {
+	await run(ffmpegBinary, ["-y", "-nostdin", ...localFilesOnly, ...args], transcodeTimeoutMs(), signal)
+}
+
+export const probeHasAudio = async (filePath: string): Promise<boolean> => {
+	try {
+		const output = await run(
+			ffprobeBinary,
+			["-v", "error", ...localFilesOnly, "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", filePath],
+			PROBE_TIMEOUT_MS
+		)
+		return output.trim().length > 0
+	} catch {
+		return false
+	}
 }

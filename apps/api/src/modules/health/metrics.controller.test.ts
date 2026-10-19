@@ -75,8 +75,8 @@ describe("serveMetrics", () => {
 
 describe("metric labels", () => {
 	it("labels requests by route template so ids never explode cardinality", () => {
-		expect(routeTemplateOf("/api/images", "/versions/:versionId")).toBe(
-			"/api/images/versions/:versionId"
+		expect(routeTemplateOf("/api/assets", "/versions/:versionId")).toBe(
+			"/api/assets/versions/:versionId"
 		)
 		expect(routeTemplateOf("", undefined)).toBe("unmatched")
 	})

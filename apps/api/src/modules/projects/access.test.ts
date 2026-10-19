@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest"
 vi.mock("../../lib/prisma", () => ({
 	prisma: {
 		projectMember: { findFirst: vi.fn() },
-		imageVersion: { findUnique: vi.fn() },
+		assetVersion: { findUnique: vi.fn() },
 	},
 }))
 
@@ -49,21 +49,21 @@ describe("canViewVersion", () => {
 	})
 
 	it("denies when the version does not exist", async () => {
-		mocked.imageVersion.findUnique.mockResolvedValue(null)
+		mocked.assetVersion.findUnique.mockResolvedValue(null)
 		expect(await canViewVersion("u1", "missing")).toBe(false)
 	})
 
 	it("denies non-members of the owning project", async () => {
-		mocked.imageVersion.findUnique.mockResolvedValue({
-			image: { projectId: "p1" },
+		mocked.assetVersion.findUnique.mockResolvedValue({
+			asset: { projectId: "p1" },
 		} as never)
 		mocked.projectMember.findFirst.mockResolvedValue(null)
 		expect(await canViewVersion("stranger", "v1")).toBe(false)
 	})
 
 	it("allows any member role, including VIEWER", async () => {
-		mocked.imageVersion.findUnique.mockResolvedValue({
-			image: { projectId: "p1" },
+		mocked.assetVersion.findUnique.mockResolvedValue({
+			asset: { projectId: "p1" },
 		} as never)
 		mocked.projectMember.findFirst.mockResolvedValue({
 			role: "VIEWER",

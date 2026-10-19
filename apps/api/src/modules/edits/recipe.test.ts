@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest"
+import { MAX_RECIPE_STEPS, describeRecipe, normalizeRecipe } from "./recipe"
+import { operationCatalog } from "./operations"
+import { atempoChain } from "./operations/video-operations"
+import { linearFromHex, quaternionFromEuler } from "./operations/model-operations"
+import { planVideoEdit } from "./render/video-renderer"
+
+describe("recipes", () => {
+	it("fill in defaults so a stored recipe replays exactly", () => {
+		expect(normalizeRecipe([{ op: "image.adjust", params: { exposure: 1 } }], "IMAGE")).toEqual([
+			{ op: "image.adjust", params: { exposure: 1, contrast: 0, saturation: 0 } },
+		])
+	})
+
+	it("refuse operations for another media type", () => {
+		expect(() => normalizeRecipe([{ op: "video.trim", params: { end: 2 } }], "IMAGE")).toThrow(/video files, not image files/)
+	})
+
+	it("refuse PDFs, which have no edit operations yet", () => {
+		expect(() => normalizeRecipe([{ op: "image.rotate", params: { degrees: 90 } }], "PDF")).toThrow(/cannot be edited/)
+	})
+
+	it("explain which step and field is wrong", () => {
+		expect(() =>
+			normalizeRecipe(
+				[
+					{ op: "image.rotate", params: { degrees: 90 } },
+					{ op: "image.crop", params: { x: 0.8, y: 0, width: 0.5, height: 1 } },
+				],
+				"IMAGE"
+			)
+		).toThrow(/Step 2 \(image.crop\).*inside the frame/)
+	})
+
+	it("cap the number of steps", () => {
+		const steps = Array.from({ length: MAX_RECIPE_STEPS + 1 }, () => ({ op: "image.flip", params: { direction: "horizontal" } }))
+		expect(() => normalizeRecipe(steps, "IMAGE")).toThrow(/at most/)
+	})
+
+	it("describe a recipe by its step titles for audit entries", () => {
+		expect(describeRecipe([{ op: "image.crop", params: {} }, { op: "image.adjust", params: {} }])).toBe("Crop, Adjust tone")
+	})
+
+	it("publish every operation with a JSON schema for clients and AI tools", () => {
+		const catalog = operationCatalog()
+		expect(catalog.length).toBeGreaterThanOrEqual(19)
+		for (const entry of catalog) expect(entry.params).toBeTypeOf("object")
+		expect(operationCatalog("MODEL").every((entry) => entry.mediaType === "MODEL")).toBe(true)
+	})
+})
+
+describe("video edit planning", () => {
+	it("chains atempo stages because one stage only covers half to double speed", () => {
+		expect(atempoChain(4)).toBe("atempo=2,atempo=2")
+		expect(atempoChain(0.25)).toBe("atempo=0.5,atempo=0.5")
+		expect(atempoChain(1.5)).toBe("atempo=1.5")
+	})
+
+	it("track the running length so a fade-out lands at the new end", () => {
+		const plan = planVideoEdit(
+			normalizeRecipe(
+				[
+					{ op: "video.trim", params: { start: 2, end: 12 } },
+					{ op: "video.fade", params: { fadeOut: 1 } },
+				],
+				"VIDEO"
+			),
+			{ duration: 30, hasAudio: true }
+		)
+		expect(plan.duration).toBe(10)
+		expect(plan.videoFilters[1]).toBe("fade=t=out:st=9:d=1")
+		expect(plan.keepAudio).toBe(true)
+	})
+
+	it("drop the audio map entirely when the source is silent or audio is removed", () => {
+		expect(planVideoEdit(normalizeRecipe([{ op: "video.volume", params: { gainDb: 3 } }], "VIDEO"), { duration: 5, hasAudio: false }).keepAudio).toBe(false)
+		expect(planVideoEdit(normalizeRecipe([{ op: "video.mute", params: {} }], "VIDEO"), { duration: 5, hasAudio: true }).keepAudio).toBe(false)
+	})
+})
+
+describe("model edit maths", () => {
+	it("converts a quarter turn about Y into a unit quaternion", () => {
+		const [x, y, z, w] = quaternionFromEuler([0, 90, 0])
+		expect(x).toBeCloseTo(0)
+		expect(y).toBeCloseTo(Math.SQRT1_2)
+		expect(z).toBeCloseTo(0)
+		expect(w).toBeCloseTo(Math.SQRT1_2)
+	})
+
+	it("converts sRGB hex colours to the linear values glTF stores", () => {
+		const [r, g, b] = linearFromHex("#808080")
+		expect(r).toBeCloseTo(0.2158, 3)
+		expect(g).toBe(r)
+		expect(b).toBe(r)
+	})
+})

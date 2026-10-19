@@ -165,7 +165,7 @@ revocation, and admin client changes are audited in their own right.
 
 ### The MCP server (`apps/mcp`)
 
-- **59 tools** across account, projects, members and sharing, folders, media and
+- **72 tools** across account, projects, members and sharing, folders, media and
   versions, comments, reviews, search, notifications and reports. Each declares
   its scope and is annotated `readOnlyHint` / `destructiveHint` /
   `idempotentHint`; only tools the connection's scopes allow are listed. Tools
@@ -199,6 +199,29 @@ revocation, and admin client changes are audited in their own right.
   missing scope, which permission to ask the person to grant.
 - Older clients that look for authorization server metadata on the MCP origin
   get it relayed from the API.
+
+## Agents inside Sculpt
+
+Assistants connected through MCP act for the person who connected them.
+Sculpt also has its own **agents**: AI members of a project that people
+mention in a comment (`@fixer`). An agent reads the media and thread, replies,
+and proposes edits that an editor accepts. Agents are project MEMBERs with a
+non-human user, so they can never accept, upload, delete or change settings,
+and they never start other agents.
+
+Each run authenticates with a `sculpt_agt_…` run token: hashed at rest, scoped
+to `sculpt:read` and `sculpt:feedback`, and valid only while the run is
+working. The API accepts it as a bearer token and the MCP server accepts it
+like a personal access token, so a local agent (`apps/agent-bridge`, which
+runs Claude Code with the person's own sign-in) uses exactly the MCP tools
+listed above. Hosted agents run in the API's job worker with the project
+owner's Anthropic API key. Audit entries show `via: agent_run` and
+`actingThrough: agent:<id>`. Details: [iteration-engine.md](iteration-engine.md).
+
+Assistants can also drive the iteration engine directly: `list_edit_operations`,
+`propose_edit`, `wait_for_proposal`, `view_proposal`, `accept_proposal`,
+`decline_proposal`, `list_recipes`, `save_recipe`, `apply_recipe`,
+`list_agents`, `ask_agent` and `get_agent_run`.
 
 ## REST API access
 

@@ -6,7 +6,7 @@ import { SculptApiError } from "../../sculpt/api-client.js"
 
 export interface Version {
 	id: string
-	imageId: string
+	assetId: string
 	url: string
 	versionName: string
 	versionNumber: number
@@ -26,8 +26,8 @@ const PROCESSING_POLL_MS = 2000
 const DEFAULT_WAIT_SECONDS = 30
 const MAX_WAIT_SECONDS = 120
 
-const version = (versionId: string) => `/api/images/versions/${pathSegment(versionId)}`
-const media = (imageId: string) => `/api/images/${pathSegment(imageId)}`
+const version = (versionId: string) => `/api/assets/versions/${pathSegment(versionId)}`
+const media = (assetId: string) => `/api/assets/${pathSegment(assetId)}`
 
 export const previewCandidates = (subject: Pick<Version, "mediaType" | "url" | "proxyUrl" | "thumbnailUrl">): string[] => {
 	const ordered =
@@ -77,7 +77,7 @@ export const mediaTools = [
 		name: "list_media",
 		title: "List media in a project",
 		description:
-			"Lists media items (images, videos, PDFs, 3D models) in a project with their latest version. Filter by folder, search text or type. Each item has versions; comments and reviews belong to a version.",
+			"Lists assets (images, videos, PDFs, 3D models) in a project with their latest version. Filter by folder, search text or type. Each item has versions; comments and reviews belong to a version.",
 		scope: "sculpt:read",
 		effect: "read",
 		input: {
@@ -90,7 +90,7 @@ export const mediaTools = [
 			pageSize: pageSize(200),
 		},
 		run: async ({ projectId, folderId, query, mediaType, sort, page, pageSize }, { api }) => ({
-			data: await api.get(`/api/projects/${pathSegment(projectId)}/images`, {
+			data: await api.get(`/api/projects/${pathSegment(projectId)}/assets`, {
 				folderId,
 				q: query,
 				type: mediaType,
@@ -102,12 +102,12 @@ export const mediaTools = [
 	}),
 	defineTool({
 		name: "get_media",
-		title: "Get a media item",
-		description: "Returns a media item with every version, newest first.",
+		title: "Get an asset",
+		description: "Returns an asset with every version, newest first.",
 		scope: "sculpt:read",
 		effect: "read",
-		input: { imageId: idOf("media item") },
-		run: async ({ imageId }, { api }) => ({ data: await api.get(media(imageId)) }),
+		input: { assetId: idOf("asset") },
+		run: async ({ assetId }, { api }) => ({ data: await api.get(media(assetId)) }),
 	}),
 	defineTool({
 		name: "get_version",
@@ -172,7 +172,7 @@ export const mediaTools = [
 	}),
 	defineTool({
 		name: "upload_media",
-		title: "Upload a new media item",
+		title: "Upload a new asset",
 		description:
 			"Adds a new image, video, PDF or GLB/glTF model to a project (optionally into a folder). Videos are transcoded in the background; use wait_for_processing before viewing.",
 		scope: "sculpt:content",
@@ -189,7 +189,7 @@ export const mediaTools = [
 			form.append("images", asBlob(file), file.fileName)
 			if (folderId) form.append("folderId", folderId)
 			const [created] = await api.upload<{ id: string; name: string }[]>(
-				`/api/projects/${pathSegment(projectId)}/images`,
+				`/api/projects/${pathSegment(projectId)}/assets`,
 				form
 			)
 			return { summary: `Uploaded "${file.fileName}".`, data: created }
@@ -198,21 +198,21 @@ export const mediaTools = [
 	defineTool({
 		name: "upload_version",
 		title: "Upload a new version",
-		description: "Adds a new version to an existing media item, for example a revised design after feedback.",
+		description: "Adds a new version to an existing asset, for example a revised design after feedback.",
 		scope: "sculpt:content",
 		effect: "write",
 		input: {
-			imageId: idOf("media item"),
+			assetId: idOf("asset"),
 			versionName: z.string().trim().min(1).max(255).optional().describe('A label such as "v3 – colour fixes".'),
 			...fileInput,
 		},
-		run: async ({ imageId, versionName, ...fileArgs }, { api, config }) => {
+		run: async ({ assetId, versionName, ...fileArgs }, { api, config }) => {
 			const file = await resolveFile(fileArgs, config.maxUploadBytes)
 			assertUploadable(file.mimeType)
 			const form = new FormData()
 			form.append("image", asBlob(file), file.fileName)
 			if (versionName) form.append("versionName", versionName)
-			const updated = await api.upload<{ latestVersion?: Version }>(`${media(imageId)}/versions`, form)
+			const updated = await api.upload<{ latestVersion?: Version }>(`${media(assetId)}/versions`, form)
 			const number = updated.latestVersion?.versionNumber
 			return {
 				summary: number ? `Uploaded version ${number}.` : "Uploaded a new version.",
@@ -222,15 +222,15 @@ export const mediaTools = [
 	}),
 	defineTool({
 		name: "rename_media",
-		title: "Rename a media item",
-		description: "Renames a media item. Its versions, comments and reviews are unaffected.",
+		title: "Rename an asset",
+		description: "Renames an asset. Its versions, comments and reviews are unaffected.",
 		scope: "sculpt:content",
 		effect: "write",
 		idempotent: true,
-		input: { imageId: idOf("media item"), name: z.string().trim().min(1).max(255) },
-		run: async ({ imageId, name }, { api }) => ({
+		input: { assetId: idOf("asset"), name: z.string().trim().min(1).max(255) },
+		run: async ({ assetId, name }, { api }) => ({
 			summary: `Renamed to "${name}".`,
-			data: await api.put(media(imageId), { name }),
+			data: await api.put(media(assetId), { name }),
 		}),
 	}),
 	defineTool({
@@ -248,18 +248,18 @@ export const mediaTools = [
 	}),
 	defineTool({
 		name: "delete_media",
-		title: "Delete media items",
+		title: "Delete assets",
 		description:
-			"Permanently deletes media items with all their versions, comments and reviews. Cannot be undone. Confirm with the person first.",
+			"Permanently deletes assets with all their versions, comments and reviews. Cannot be undone. Confirm with the person first.",
 		scope: "sculpt:content",
 		effect: "destructive",
 		input: {
 			projectId: idOf("project"),
-			imageIds: z.array(z.string().max(64)).min(1).max(100),
+			assetIds: z.array(z.string().max(64)).min(1).max(100),
 		},
-		run: async ({ projectId, imageIds }, { api }) => ({
-			summary: `Deleted ${imageIds.length} item(s).`,
-			data: await api.post(`/api/projects/${pathSegment(projectId)}/images/delete`, { imageIds }),
+		run: async ({ projectId, assetIds }, { api }) => ({
+			summary: `Deleted ${assetIds.length} item(s).`,
+			data: await api.post(`/api/projects/${pathSegment(projectId)}/assets/delete`, { assetIds }),
 		}),
 	}),
 	defineTool({

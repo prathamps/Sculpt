@@ -29,7 +29,7 @@ vi.mock("../../lib/prisma", () => ({
 		user: {
 			findUnique: vi.fn(),
 		},
-		mediaAsset: {
+		storedFile: {
 			findMany: vi.fn(),
 		},
 	},
@@ -188,7 +188,7 @@ describe("deleteProject", () => {
 
 	it("removes every stored file the project owned", async () => {
 		actingAsOwner()
-		mocked.mediaAsset.findMany.mockResolvedValue([
+		mocked.storedFile.findMany.mockResolvedValue([
 			{ storedPath: "a.png" },
 			{ storedPath: "b.mp4" },
 		] as never)
@@ -206,7 +206,7 @@ describe("deleteProject", () => {
 
 	it("still succeeds when storage cleanup fails", async () => {
 		actingAsOwner()
-		mocked.mediaAsset.findMany.mockResolvedValue([
+		mocked.storedFile.findMany.mockResolvedValue([
 			{ storedPath: "a.png" },
 		] as never)
 		mocked.project.delete.mockResolvedValue({} as never)

@@ -1,9 +1,9 @@
 import { Request, Response } from "express"
 import { AuthenticatedUser } from "../../types"
 import {
-	buildImageReport,
-	buildImageReportCsv,
-	getImageProjectId,
+	buildAssetReport,
+	buildAssetReportCsv,
+	getAssetProjectId,
 } from "./report.service"
 import { getMemberRole } from "../projects/access"
 import { canSeeInternalComments } from "../comments/comments.service"
@@ -18,12 +18,13 @@ import {
 	renderResolveEdl,
 	timelineStartFrames,
 } from "./markers.service"
+import { AuditTarget } from "../audit/audit-targets"
 
-const auditExport = (req: Request, imageId: string, format: string) =>
+const auditExport = (req: Request, assetId: string, format: string) =>
 	recordAudit({
 		action: "report.exported",
-		targetType: "image",
-		targetId: imageId,
+		targetType: AuditTarget.asset,
+		targetId: assetId,
 		actorId: (req.user as AuthenticatedUser)?.id,
 		metadata: { format },
 		ipAddress: requestIp(req),
@@ -34,13 +35,13 @@ interface ExportScope {
 }
 
 const authorizeExport = async (
-	imageId: string,
+	assetId: string,
 	userId: string,
 	res: Response
 ): Promise<ExportScope | null> => {
-	const projectId = await getImageProjectId(imageId)
+	const projectId = await getAssetProjectId(assetId)
 	if (!projectId) {
-		res.status(404).json({ message: "Image not found" })
+		res.status(404).json({ message: "File not found" })
 		return null
 	}
 	const role = await getMemberRole(projectId, userId)
@@ -54,54 +55,54 @@ const authorizeExport = async (
 const slug = (name: string) =>
 	name.replace(/[^a-z0-9-_]+/gi, "_").slice(0, 60) || "report"
 
-export const getImageReportJson = async (
+export const getAssetReportJson = async (
 	req: Request,
 	res: Response
 ): Promise<void> => {
 	try {
-		const { imageId } = req.params
+		const { assetId } = req.params
 		const userId = (req.user as AuthenticatedUser).id
-		const scope = await authorizeExport(imageId, userId, res)
+		const scope = await authorizeExport(assetId, userId, res)
 		if (!scope) return
 
-		const report = await buildImageReport(imageId, scope.includeInternal)
+		const report = await buildAssetReport(assetId, scope.includeInternal)
 		if (!report) {
-			res.status(404).json({ message: "Image not found" })
+			res.status(404).json({ message: "File not found" })
 			return
 		}
 		res.setHeader(
 			"Content-Disposition",
-			`attachment; filename="${slug(report.image.name)}-report.json"`
+			`attachment; filename="${slug(report.asset.name)}-report.json"`
 		)
-		await auditExport(req, imageId, "json")
+		await auditExport(req, assetId, "json")
 		res.status(200).json(report)
 	} catch (error) {
 		respondWithError(res, error, "generate report")
 	}
 }
 
-export const getImageReportCsv = async (
+export const getAssetReportCsv = async (
 	req: Request,
 	res: Response
 ): Promise<void> => {
 	try {
-		const { imageId } = req.params
+		const { assetId } = req.params
 		const userId = (req.user as AuthenticatedUser).id
-		const scope = await authorizeExport(imageId, userId, res)
+		const scope = await authorizeExport(assetId, userId, res)
 		if (!scope) return
 
-		const report = await buildImageReport(imageId, scope.includeInternal)
+		const report = await buildAssetReport(assetId, scope.includeInternal)
 		if (!report) {
-			res.status(404).json({ message: "Image not found" })
+			res.status(404).json({ message: "File not found" })
 			return
 		}
-		const csv = buildImageReportCsv(report)
+		const csv = buildAssetReportCsv(report)
 		res.setHeader("Content-Type", "text/csv; charset=utf-8")
 		res.setHeader(
 			"Content-Disposition",
-			`attachment; filename="${slug(report.image.name)}-report.csv"`
+			`attachment; filename="${slug(report.asset.name)}-report.csv"`
 		)
-		await auditExport(req, imageId, "csv")
+		await auditExport(req, assetId, "csv")
 		res.status(200).send(csv)
 	} catch (error) {
 		respondWithError(res, error, "generate report")
@@ -146,13 +147,13 @@ const exportMarkers =
 			res.setHeader("Content-Type", contentType)
 			res.setHeader(
 				"Content-Disposition",
-				`attachment; filename="${slug(markers.imageName)}-${slug(
+				`attachment; filename="${slug(markers.assetName)}-${slug(
 					markers.versionName
 				)}-markers.${format}"`
 			)
 			await recordAudit({
 				action: "report.exported",
-				targetType: "imageVersion",
+				targetType: AuditTarget.assetVersion,
 				targetId: versionId,
 				actorId: userId,
 				metadata: { format: `markers.${format}`, markers: markers.markers.length },

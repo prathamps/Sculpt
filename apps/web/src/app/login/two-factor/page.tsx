@@ -2,9 +2,9 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { TwoFactorChallengeForm } from "@/components/TwoFactorChallengeForm"
+import { TwoFactorChallengeForm } from "@/features/auth/TwoFactorChallengeForm"
 import { useAuth } from "@/context/AuthContext"
-import { authToasts } from "@/lib/auth-toasts"
+import { authToasts } from "@/features/auth/auth-toasts"
 
 export default function TwoFactorSignInPage() {
 	const { login } = useAuth()

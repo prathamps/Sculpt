@@ -7,7 +7,7 @@ import {
 	uploadChunkRateLimit,
 	writeRateLimit,
 } from "../../middleware/rate-limit.middleware"
-import { getImageProjectId } from "../projects/access"
+import { getAssetProjectId } from "../projects/access"
 import { startResumableUploadSchema } from "./media.schema"
 import {
 	MAX_CHUNKS_IN_FLIGHT_PER_USER,
@@ -21,7 +21,7 @@ const router = Router()
 router.use(authenticateJWT)
 
 const projectOfNewUpload = (req: Request) =>
-	req.body.imageId ? getImageProjectId(req.body.imageId) : req.body.projectId
+	req.body.assetId ? getAssetProjectId(req.body.assetId) : req.body.projectId
 
 const projectOfUpload = (req: Request) => projectIdOfUpload(req.params.uploadId)
 

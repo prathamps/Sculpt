@@ -28,6 +28,7 @@ import { LiveGrant, liveGrant, noteGrantUsed, revokeGrant } from "./grants.servi
 import { Scope, formatScopes, narrowScopes, onlyKnownScopes, parseScopeString } from "./scopes"
 import { generateSecret, hashSecret } from "./secrets"
 import { verifyPersonalAccessToken } from "./personal-tokens.service"
+import { verifyAgentRunToken } from "../agents/agent-run-tokens"
 
 export const ACCESS_TOKEN_TYPE_URN = "urn:ietf:params:oauth:token-type:access_token"
 const JWT_TOKEN_TYPE_URN = "urn:ietf:params:oauth:token-type:jwt"
@@ -373,6 +374,17 @@ export const introspectToken = async (client: ResolvedClient, body: TokenRequest
 			sub: personal.userId,
 			iss: oauthIssuer(),
 			...(personal.expiresAt ? { exp: Math.floor(personal.expiresAt.getTime() / 1000) } : {}),
+		}
+	}
+	const agentRun = await verifyAgentRunToken(token)
+	if (agentRun) {
+		return {
+			active: true,
+			token_type: "agent_run",
+			scope: formatScopes(agentRun.scopes),
+			sub: agentRun.userId,
+			iss: oauthIssuer(),
+			exp: Math.floor(agentRun.expiresAt.getTime() / 1000),
 		}
 	}
 	const verified = await verifyAnyAudience(token)

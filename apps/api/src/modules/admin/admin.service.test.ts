@@ -98,7 +98,7 @@ describe("updateUserRole", () => {
 		expect(select).toMatchObject({ id: true, email: true, role: true })
 	})
 
-	it("searches users case-insensitively on name and email", async () => {
+	it("searches people case-insensitively on name and email, leaving agents out", async () => {
 		mocked.user.count.mockResolvedValue(0)
 		mocked.user.findMany.mockResolvedValue([])
 
@@ -107,6 +107,7 @@ describe("updateUserRole", () => {
 		expect(mocked.user.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
 				where: {
+					kind: "HUMAN",
 					OR: [
 						{ email: { contains: "Ada", mode: "insensitive" } },
 						{ name: { contains: "Ada", mode: "insensitive" } },

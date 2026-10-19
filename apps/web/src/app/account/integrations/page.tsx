@@ -4,13 +4,13 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { Header } from "@/components/Header"
-import { AiConnectionGuide } from "@/components/AiConnectionGuide"
-import { ConnectedAppsSection } from "@/components/ConnectedAppsSection"
-import { AccessTokensSection } from "@/components/AccessTokensSection"
+import { Header } from "@/features/shell/Header"
+import { AiConnectionGuide } from "@/features/account/AiConnectionGuide"
+import { ConnectedAppsSection } from "@/features/account/ConnectedAppsSection"
+import { AccessTokensSection } from "@/features/account/AccessTokensSection"
 import { API_URL } from "@/lib/api"
 import { describeError } from "@/lib/errors"
-import { IntegrationInfo, integrationsApi } from "@/lib/integrations"
+import { IntegrationInfo, integrationsApi } from "@/features/account/integrations"
 
 export default function IntegrationsPage() {
 	const [info, setInfo] = useState<IntegrationInfo | null>(null)

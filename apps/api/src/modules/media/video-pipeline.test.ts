@@ -16,11 +16,11 @@ vi.mock("../../storage", async () => {
 
 vi.mock("../../lib/prisma", () => ({
 	prisma: {
-		imageVersion: {
+		assetVersion: {
 			update: vi.fn(),
 			updateMany: vi.fn(),
 		},
-		mediaAsset: {
+		storedFile: {
 			createMany: vi.fn(),
 			deleteMany: vi.fn(),
 		},
@@ -97,9 +97,9 @@ beforeEach(() => {
 	mockedDetails.mockResolvedValue(SMALL_SOURCE)
 	mockedTranscode.mockImplementation(writeRenditions)
 	mockedPoster.mockImplementation(writeOutput)
-	mockedPrisma.imageVersion.update.mockResolvedValue({
+	mockedPrisma.assetVersion.update.mockResolvedValue({
 		id: "v1",
-		imageId: "img1",
+		assetId: "img1",
 		proxyUrl: "uploads/proxy.mp4",
 		proxyStatus: "READY",
 		duration: 4.2,
@@ -122,7 +122,7 @@ describe("enqueueVideoProxy", () => {
 		enqueueVideoProxy({ versionId: "v1", sourcePath, needsPoster: true })
 
 		await vi.waitFor(() =>
-			expect(mockedPrisma.imageVersion.update).toHaveBeenCalledWith(
+			expect(mockedPrisma.assetVersion.update).toHaveBeenCalledWith(
 				expect.objectContaining({
 					where: { id: "v1" },
 					data: expect.objectContaining({
@@ -152,10 +152,10 @@ describe("enqueueVideoProxy", () => {
 		enqueueVideoProxy({ versionId: "v2", sourcePath, needsPoster: false })
 
 		await vi.waitFor(() =>
-			expect(mockedPrisma.imageVersion.update).toHaveBeenCalled()
+			expect(mockedPrisma.assetVersion.update).toHaveBeenCalled()
 		)
 		expect(mockedPoster).not.toHaveBeenCalled()
-		expect(mockedPrisma.imageVersion.update).toHaveBeenCalledWith(
+		expect(mockedPrisma.assetVersion.update).toHaveBeenCalledWith(
 			expect.objectContaining({
 				data: expect.not.objectContaining({ thumbnailUrl: expect.anything() }),
 			})
@@ -169,7 +169,7 @@ describe("enqueueVideoProxy", () => {
 		enqueueVideoProxy({ versionId: "v3", sourcePath, needsPoster: true })
 
 		await vi.waitFor(() =>
-			expect(mockedPrisma.imageVersion.update).toHaveBeenCalledWith(
+			expect(mockedPrisma.assetVersion.update).toHaveBeenCalledWith(
 				expect.objectContaining({
 					where: { id: "v3" },
 					data: { proxyStatus: "FAILED" },
@@ -181,7 +181,7 @@ describe("enqueueVideoProxy", () => {
 
 	it("removes the stored proxy when the version vanished mid-job", async () => {
 		mockedStorage.store.mockResolvedValueOnce("uploads/orphan.mp4")
-		mockedPrisma.imageVersion.update.mockRejectedValue(
+		mockedPrisma.assetVersion.update.mockRejectedValue(
 			new Error("Record not found")
 		)
 		const sourcePath = await stageVideoForProcessing(await makeSourceFile())
@@ -211,7 +211,7 @@ describe("renditions", () => {
 		enqueueVideoProxy({ versionId: "v4k", sourcePath, needsPoster: false })
 
 		await vi.waitFor(() =>
-			expect(mockedPrisma.imageVersion.update).toHaveBeenCalledWith(
+			expect(mockedPrisma.assetVersion.update).toHaveBeenCalledWith(
 				expect.objectContaining({
 					where: { id: "v4k" },
 					data: expect.objectContaining({
@@ -235,7 +235,7 @@ describe("renditions", () => {
 		enqueueVideoProxy({ versionId: "vsd", sourcePath, needsPoster: false })
 
 		await vi.waitFor(() =>
-			expect(mockedPrisma.imageVersion.update).toHaveBeenCalledWith(
+			expect(mockedPrisma.assetVersion.update).toHaveBeenCalledWith(
 				expect.objectContaining({
 					where: { id: "vsd" },
 					data: expect.objectContaining({ proxyLowUrl: null }),
@@ -254,7 +254,7 @@ describe("job ownership", () => {
 		enqueueVideoProxy({ versionId: "v9", sourcePath, needsPoster: false })
 
 		await vi.waitFor(() =>
-			expect(mockedPrisma.imageVersion.update).toHaveBeenCalledWith({
+			expect(mockedPrisma.assetVersion.update).toHaveBeenCalledWith({
 				where: { id: "v9" },
 				data: { proxyOwner: INSTANCE_ID },
 			})

@@ -26,7 +26,7 @@ erDiagram
         DateTime updatedAt
     }
 
-    IMAGE {
+    ASSET {
         String id PK
         String name
         String projectId FK
@@ -34,12 +34,12 @@ erDiagram
         DateTime updatedAt
     }
 
-    IMAGE_VERSION {
+    ASSET_VERSION {
         String id PK
         String url
         String versionName
         Int versionNumber
-        String imageId FK
+        String assetId FK
         Json annotations
         DateTime createdAt
         DateTime updatedAt
@@ -48,7 +48,7 @@ erDiagram
     COMMENT {
         String id PK
         String content
-        String imageVersionId FK
+        String assetVersionId FK
         String userId FK
         String parentId FK
         Json annotation
@@ -100,11 +100,11 @@ erDiagram
 
     USER ||--o{ PROJECT_MEMBER : has
     PROJECT ||--o{ PROJECT_MEMBER : has
-    PROJECT ||--o{ IMAGE : has
+    PROJECT ||--o{ ASSET : has
     PROJECT ||--o{ MESSAGE : has
     PROJECT ||--o{ SHARE_LINK : has
-    IMAGE ||--o{ IMAGE_VERSION : has
-    IMAGE_VERSION ||--o{ COMMENT : has
+    ASSET ||--o{ ASSET_VERSION : has
+    ASSET_VERSION ||--o{ COMMENT : has
     USER ||--o{ COMMENT : has
     COMMENT ||--o{ COMMENT_LIKE : has
     USER ||--o{ COMMENT_LIKE : has

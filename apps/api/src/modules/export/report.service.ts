@@ -26,9 +26,9 @@ export interface ReportVersion {
 	comments: ReportComment[]
 }
 
-export interface ImageReport {
+export interface AssetReport {
 	generatedAt: string
-	image: { id: string; name: string; projectId: string; projectName: string }
+	asset: { id: string; name: string; projectId: string; projectName: string }
 	versions: ReportVersion[]
 	summary: {
 		totalVersions: number
@@ -44,16 +44,16 @@ const countAnnotations = (annotation: unknown): number => {
 	return 0
 }
 
-export { getImageProjectId } from "../projects/access"
+export { getAssetProjectId } from "../projects/access"
 
-export const buildImageReport = async (
-	imageId: string,
+export const buildAssetReport = async (
+	assetId: string,
 	includeInternal = false
-): Promise<ImageReport | null> => {
+): Promise<AssetReport | null> => {
 	const visibility = includeInternal ? {} : { internal: false }
 
-	const image = await prisma.image.findUnique({
-		where: { id: imageId },
+	const asset = await prisma.asset.findUnique({
+		where: { id: assetId },
 		include: {
 			project: { select: { id: true, name: true } },
 			versions: {
@@ -76,12 +76,12 @@ export const buildImageReport = async (
 		},
 	})
 
-	if (!image) return null
+	if (!asset) return null
 
 	let totalComments = 0
 	let resolvedComments = 0
 
-	const versions: ReportVersion[] = image.versions.map((version) => {
+	const versions: ReportVersion[] = asset.versions.map((version) => {
 		let versionAnnotations = 0
 		const base = timecodeBase(version.frameRate)
 		const timecodeOf = (seconds: number | null) =>
@@ -123,11 +123,11 @@ export const buildImageReport = async (
 
 	return {
 		generatedAt: new Date().toISOString(),
-		image: {
-			id: image.id,
-			name: image.name,
-			projectId: image.project.id,
-			projectName: image.project.name,
+		asset: {
+			id: asset.id,
+			name: asset.name,
+			projectId: asset.project.id,
+			projectName: asset.project.name,
 		},
 		versions,
 		summary: {
@@ -139,7 +139,7 @@ export const buildImageReport = async (
 	}
 }
 
-export const buildImageReportCsv = (report: ImageReport): string => {
+export const buildAssetReportCsv = (report: AssetReport): string => {
 	const header = [
 		"version",
 		"mediaType",

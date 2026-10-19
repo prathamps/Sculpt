@@ -31,6 +31,8 @@ export const userAgentFrom = (header: unknown): string | null =>
 export const runWithRequestContext = <T>(context: RequestContext, run: () => T): T =>
 	contexts.run(context, run)
 
+export const runOutsideRequestContext = <T>(run: () => T): T => contexts.exit(run)
+
 export const attachAuthToRequestContext = (auth: RequestAuth): void => {
 	const context = contexts.getStore()
 	if (context) context.auth = auth

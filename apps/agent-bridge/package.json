@@ -1,0 +1,24 @@
+{
+  "name": "sculpt-agent-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Runs Sculpt agent requests on your own machine with your own Claude Code login",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "sculpt-agent": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

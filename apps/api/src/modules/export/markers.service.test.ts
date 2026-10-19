@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("../../lib/prisma", () => ({
-	prisma: { imageVersion: { findUnique: vi.fn() } },
+	prisma: { assetVersion: { findUnique: vi.fn() } },
 }))
 
 import { prisma } from "../../lib/prisma"
@@ -14,7 +14,7 @@ import {
 	timelineStartFrames,
 } from "./markers.service"
 
-const mockedFind = vi.mocked(prisma.imageVersion.findUnique)
+const mockedFind = vi.mocked(prisma.assetVersion.findUnique)
 
 const storedVersion = (overrides: Record<string, unknown> = {}) => ({
 	mediaType: "VIDEO",
@@ -22,7 +22,7 @@ const storedVersion = (overrides: Record<string, unknown> = {}) => ({
 	frameRate: 24,
 	duration: 10,
 	startTimecode: null,
-	image: { name: "Hero spot" },
+	asset: { name: "Hero spot" },
 	comments: [
 		{
 			content: "Logo too\nsmall | bump it",
@@ -43,7 +43,7 @@ const storedVersion = (overrides: Record<string, unknown> = {}) => ({
 })
 
 const markersAt = (overrides: Partial<VersionMarkers> = {}): VersionMarkers => ({
-	imageName: "Hero spot",
+	assetName: "Hero spot",
 	versionName: "Cut 2",
 	base: timecodeBase(24),
 	startTimecode: null,

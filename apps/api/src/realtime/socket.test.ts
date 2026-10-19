@@ -180,16 +180,16 @@ describe("joinProject", () => {
 	})
 })
 
-describe("joinImageVersion", () => {
+describe("joinAssetVersion", () => {
 	it("denies a version room when the user cannot view it", async () => {
 		mockedAccess.canViewVersion.mockResolvedValue(false)
 		const fake = fakeSocket(member)
 
-		await fake.fire("joinImageVersion", "v1")
+		await fake.fire("joinAssetVersion", "v1")
 
 		expect(fake.joined).toEqual([])
 		expect(fake.emitted).toEqual([
-			{ event: "image_version_join_denied", payload: { imageVersionId: "v1" } },
+			{ event: "asset_version_join_denied", payload: { assetVersionId: "v1" } },
 		])
 	})
 
@@ -197,22 +197,22 @@ describe("joinImageVersion", () => {
 		mockedAccess.canViewVersion.mockResolvedValue(true)
 		const fake = fakeSocket(member)
 
-		await fake.fire("joinImageVersion", "v1")
+		await fake.fire("joinAssetVersion", "v1")
 
-		expect(fake.joined).toEqual(["imageVersion:v1"])
+		expect(fake.joined).toEqual(["assetVersion:v1"])
 	})
 
 	it("logs instead of crashing when the view check rejects", async () => {
 		mockedAccess.canViewVersion.mockRejectedValue(new Error("db down"))
 		const fake = fakeSocket(member)
 
-		await expect(fake.fire("joinImageVersion", "v1")).resolves.toBeUndefined()
+		await expect(fake.fire("joinAssetVersion", "v1")).resolves.toBeUndefined()
 
 		expect(fake.joined).toEqual([])
 		expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
 			"socket handler failed",
 			expect.any(Error),
-			{ event: "joinImageVersion" }
+			{ event: "joinAssetVersion" }
 		)
 	})
 })
@@ -251,16 +251,16 @@ describe("revalidateSocketAccess", () => {
 	it("drops a version room once the viewer loses access", async () => {
 		mockedAccess.canViewVersion.mockResolvedValue(true)
 		const fake = fakeSocket(member)
-		await fake.fire("joinImageVersion", "v1")
+		await fake.fire("joinAssetVersion", "v1")
 
 		mockedResolve.mockResolvedValue(member)
 		mockedAccess.canViewVersion.mockResolvedValue(false)
 
 		await revalidateSocketAccess(fake.socket)
 
-		expect(fake.socket.leave).toHaveBeenCalledWith("imageVersion:v1")
+		expect(fake.socket.leave).toHaveBeenCalledWith("assetVersion:v1")
 		expect(fake.emitted.map((e) => e.event)).toContain(
-			"image_version_access_revoked"
+			"asset_version_access_revoked"
 		)
 	})
 
@@ -268,15 +268,15 @@ describe("revalidateSocketAccess", () => {
 		mockedAccess.canViewVersion.mockResolvedValue(true)
 		mockedInternal.mockResolvedValue(true)
 		const fake = fakeSocket(member)
-		await fake.fire("joinImageVersion", "v1")
-		expect(fake.joined).toContain("imageVersion:v1:internal")
+		await fake.fire("joinAssetVersion", "v1")
+		expect(fake.joined).toContain("assetVersion:v1:internal")
 
 		mockedResolve.mockResolvedValue(member)
 		mockedInternal.mockResolvedValue(false)
 
 		await revalidateSocketAccess(fake.socket)
 
-		expect(fake.socket.leave).toHaveBeenCalledWith("imageVersion:v1:internal")
+		expect(fake.socket.leave).toHaveBeenCalledWith("assetVersion:v1:internal")
 	})
 
 	it("keeps a still-authorized socket connected", async () => {
@@ -285,7 +285,7 @@ describe("revalidateSocketAccess", () => {
 		mockedInternal.mockResolvedValue(false)
 		const fake = fakeSocket(member)
 		await fake.fire("joinProject", "p1")
-		await fake.fire("joinImageVersion", "v1")
+		await fake.fire("joinAssetVersion", "v1")
 
 		mockedResolve.mockResolvedValue(member)
 

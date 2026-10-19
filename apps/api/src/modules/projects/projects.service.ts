@@ -47,9 +47,9 @@ const COVER_IMAGE_INCLUDE = {
 }
 
 const PROJECT_SUMMARY_INCLUDE = {
-	images: COVER_IMAGE_INCLUDE,
+	assets: COVER_IMAGE_INCLUDE,
 	members: MEMBER_SELECT,
-	_count: { select: { images: true } },
+	_count: { select: { assets: true } },
 }
 
 type ProjectSummaryPayload = Prisma.ProjectGetPayload<{
@@ -57,11 +57,11 @@ type ProjectSummaryPayload = Prisma.ProjectGetPayload<{
 }>
 
 const asProjectSummary = (project: ProjectSummaryPayload) => {
-	const { _count, images, ...rest } = project
-	const cover = images[0]
+	const { _count, assets, ...rest } = project
+	const cover = assets[0]
 	return {
 		...rest,
-		imageCount: _count.images,
+		assetCount: _count.assets,
 		coverImage: cover
 			? {
 					...cover,
@@ -165,7 +165,7 @@ export const deleteProject = async (
 ): Promise<void> => {
 	await requireOwner(projectId, userId, "delete a project")
 
-	const assets = await prisma.mediaAsset.findMany({
+	const assets = await prisma.storedFile.findMany({
 		where: { projectId },
 		select: { storedPath: true },
 	})
@@ -190,6 +190,7 @@ export const removeUserFromProject = async (
 	requesterId: string
 ): Promise<void> => {
 	await requireOwner(projectId, requesterId, "remove members")
+	await assertPersonNotAgent(userIdToRemove)
 
 	const membership = await prisma.projectMember.findUnique({
 		where: { projectId_userId: { projectId, userId: userIdToRemove } },
@@ -206,6 +207,13 @@ export const removeUserFromProject = async (
 	forgetMembership(projectId, userIdToRemove)
 }
 
+const assertPersonNotAgent = async (userId: string): Promise<void> => {
+	const user = await prisma.user.findUnique({ where: { id: userId }, select: { kind: true } })
+	if (user?.kind === "AGENT") {
+		throw new ValidationError("Agents are managed from the Agents panel. Turn the agent off there instead.")
+	}
+}
+
 export const changeMemberRole = async (
 	projectId: string,
 	userIdToChange: string,
@@ -213,6 +221,7 @@ export const changeMemberRole = async (
 	requesterId: string
 ): Promise<{ previousRole: ProjectRole }> => {
 	await requireOwner(projectId, requesterId, "change member roles")
+	await assertPersonNotAgent(userIdToChange)
 
 	const membership = await prisma.projectMember.findUnique({
 		where: { projectId_userId: { projectId, userId: userIdToChange } },

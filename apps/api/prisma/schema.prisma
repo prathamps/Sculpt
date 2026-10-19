@@ -1,12 +1,50 @@
-
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
-  url        = env("DATABASE_URL")  
-  directUrl  = env("DIRECT_URL")  
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserKind {
+  HUMAN
+  AGENT
+}
+
+enum VersionOrigin {
+  UPLOAD
+  EDIT
+  AGENT
+}
+
+enum ProposalStatus {
+  RENDERING
+  READY
+  FAILED
+  ACCEPTED
+  DECLINED
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum AgentRuntime {
+  HOSTED
+  LOCAL
+}
+
+enum AgentRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
 }
 
 enum UserRole {
@@ -50,11 +88,13 @@ enum RevisionCheckStatus {
   NOT_FIXED
 }
 
-enum MediaAssetKind {
+enum StoredFileKind {
   ORIGINAL
   PROXY
   THUMBNAIL
   ATTACHMENT
+
+  @@map("MediaAssetKind")
 }
 
 enum OAuthClientKind {
@@ -64,48 +104,56 @@ enum OAuthClientKind {
 }
 
 model User {
-  id            String          @id @default(cuid())
-  email         String          @unique
-  name          String?
-  password      String?
-  role          UserRole        @default(USER)
-  provider      String?
-  providerId    String?
-  avatarUrl     String?
-  tokenVersion  Int             @default(0)
-  emailNotifications Boolean    @default(true)
-  emailOnMention     Boolean    @default(true)
-  emailOnComment     Boolean    @default(true)
-  emailOnReply       Boolean    @default(true)
-  emailOnReview      Boolean    @default(true)
-  totpSecret         String?
-  totpPendingSecret  String?
-  totpEnabledAt      DateTime?
-  totpLastStep       Int?
-  failedLoginCount   Int        @default(0)
-  lockedUntil        DateTime?
-  mfaRecoveryCodes   MfaRecoveryCode[]
-  memberships   ProjectMember[]
-  notifications Notification[]
-  comments      Comment[]
-  reviews       Review[]
-  revisionChecks RevisionCheck[]
-  commentLikes  CommentLike[]
-  commentMentions CommentMention[]
-  passwordResetTokens PasswordResetToken[]
-  oauthGrants   OAuthGrant[]
+  id                   String                @id @default(cuid())
+  email                String                @unique
+  name                 String?
+  password             String?
+  role                 UserRole              @default(USER)
+  provider             String?
+  providerId           String?
+  avatarUrl            String?
+  tokenVersion         Int                   @default(0)
+  emailNotifications   Boolean               @default(true)
+  emailOnMention       Boolean               @default(true)
+  emailOnComment       Boolean               @default(true)
+  emailOnReply         Boolean               @default(true)
+  emailOnReview        Boolean               @default(true)
+  totpSecret           String?
+  totpPendingSecret    String?
+  totpEnabledAt        DateTime?
+  totpLastStep         Int?
+  failedLoginCount     Int                   @default(0)
+  lockedUntil          DateTime?
+  mfaRecoveryCodes     MfaRecoveryCode[]
+  memberships          ProjectMember[]
+  notifications        Notification[]
+  comments             Comment[]
+  reviews              Review[]
+  revisionChecks       RevisionCheck[]
+  commentLikes         CommentLike[]
+  commentMentions      CommentMention[]
+  passwordResetTokens  PasswordResetToken[]
+  oauthGrants          OAuthGrant[]
   personalAccessTokens PersonalAccessToken[]
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  kind                 UserKind              @default(HUMAN)
+  versionsCreated      AssetVersion[]        @relation("VersionCreator")
+  proposalsAuthored    Proposal[]            @relation("ProposalAuthor")
+  proposalsDecided     Proposal[]            @relation("ProposalDecider")
+  agentIdentity        Agent?                @relation("AgentIdentity")
+  agentsCreated        Agent[]               @relation("AgentCreator")
+  agentRunsRequested   AgentRun[]            @relation("AgentRunRequester")
+  recipesAuthored      Recipe[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 }
 
 model PasswordResetToken {
-  tokenHash String   @id
+  tokenHash String    @id
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([userId])
   @@index([expiresAt])
@@ -154,18 +202,21 @@ model AuditLog {
 }
 
 model Project {
-  id         String          @id @default(cuid())
-  name       String
-  allowDownloads   Boolean   @default(true)
-  watermarkViewers Boolean   @default(false)
-  members    ProjectMember[]
-  images     Image[]
-  folders    Folder[]
-  shareLinks ShareLink[]
-  mediaAssets MediaAsset[]
-  invitations ProjectInvitation[]
-  createdAt  DateTime        @default(now())
-  updatedAt  DateTime        @updatedAt
+  id               String              @id @default(cuid())
+  name             String
+  allowDownloads   Boolean             @default(true)
+  watermarkViewers Boolean             @default(false)
+  members          ProjectMember[]
+  assets           Asset[]
+  folders          Folder[]
+  shareLinks       ShareLink[]
+  storedFiles      StoredFile[]
+  invitations      ProjectInvitation[]
+  proposals        Proposal[]
+  recipes          Recipe[]
+  agents           Agent[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
 }
@@ -178,7 +229,7 @@ model Folder {
   parentId  String?
   parent    Folder?  @relation("FolderToFolder", fields: [parentId], references: [id], onDelete: Cascade)
   children  Folder[] @relation("FolderToFolder")
-  images    Image[]
+  assets    Asset[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -200,70 +251,84 @@ model ProjectMember {
   @@index([userId])
 }
 
-model MediaAsset {
-  storedPath String   @id
-  kind       MediaAssetKind @default(ORIGINAL)
-  imageVersionId String?
-  projectId  String
-  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  createdAt  DateTime @default(now())
+model StoredFile {
+  storedPath     String         @id
+  kind           StoredFileKind @default(ORIGINAL)
+  assetVersionId String?        @map("imageVersionId")
+  projectId      String
+  project        Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt      DateTime       @default(now())
 
   @@index([projectId])
-  @@index([imageVersionId])
+  @@index([assetVersionId])
+  @@map("MediaAsset")
 }
 
-model Image {
-  id          String         @id @default(cuid())
-  name        String
-  projectId   String
-  project     Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  folderId    String?
-  folder      Folder?        @relation(fields: [folderId], references: [id], onDelete: SetNull)
-  versions    ImageVersion[]
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+model Asset {
+  id        String         @id @default(cuid())
+  name      String
+  projectId String
+  project   Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  folderId  String?
+  folder    Folder?        @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  versions  AssetVersion[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
 
   @@index([projectId, updatedAt])
   @@index([projectId, name])
   @@index([projectId, folderId, createdAt])
   @@index([folderId])
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("Image")
 }
 
-model ImageVersion {
-  id          String    @id @default(cuid())
-  url         String
-  versionName String    @default("Version 1")
-  versionNumber Int     @default(1)
-  mediaType   MediaType @default(IMAGE)
-  duration    Float?
-  frameRate   Float?
-  startTimecode String?
-  thumbnailUrl String?
-  proxyUrl    String?
-  proxyLowUrl String?
-  proxyStatus ProxyStatus?
-  proxyOwner  String?
-  reviewStatus ReviewStatus @default(PENDING)
-  dueAt       DateTime?
-  imageId     String
-  image       Image     @relation(fields: [imageId], references: [id], onDelete: Cascade)
-  comments    Comment[]
-  reviews     Review[]
-  revisionChecks RevisionCheck[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+model AssetVersion {
+  id               String          @id @default(cuid())
+  url              String
+  versionName      String          @default("Version 1")
+  versionNumber    Int             @default(1)
+  mediaType        MediaType       @default(IMAGE)
+  duration         Float?
+  frameRate        Float?
+  startTimecode    String?
+  thumbnailUrl     String?
+  proxyUrl         String?
+  proxyLowUrl      String?
+  proxyStatus      ProxyStatus?
+  proxyOwner       String?
+  reviewStatus     ReviewStatus    @default(PENDING)
+  dueAt            DateTime?
+  assetId          String          @map("imageId")
+  asset            Asset           @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  comments         Comment[]
+  reviews          Review[]
+  revisionChecks   RevisionCheck[]
+  origin           VersionOrigin   @default(UPLOAD)
+  parentVersionId  String?
+  parentVersion    AssetVersion?   @relation("VersionLineage", fields: [parentVersionId], references: [id], onDelete: SetNull)
+  derivedVersions  AssetVersion[]  @relation("VersionLineage")
+  createdById      String?
+  createdBy        User?           @relation("VersionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  recipe           Json?
+  proposals        Proposal[]      @relation("ProposalBase")
+  acceptedProposal Proposal?       @relation("ProposalOutcome")
+  agentRuns        AgentRun[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
-  @@unique([imageId, versionNumber])
-  @@index([imageId])
+  @@unique([assetId, versionNumber])
+  @@index([assetId])
   @@index([proxyStatus])
+  @@index([parentVersionId])
   @@index([versionName(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("ImageVersion")
 }
 
 model Review {
   id             String         @id @default(cuid())
-  imageVersionId String
-  imageVersion   ImageVersion   @relation(fields: [imageVersionId], references: [id], onDelete: Cascade)
+  assetVersionId String         @map("imageVersionId")
+  assetVersion   AssetVersion   @relation(fields: [assetVersionId], references: [id], onDelete: Cascade)
   userId         String?
   user           User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   decision       ReviewDecision
@@ -271,66 +336,68 @@ model Review {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  @@unique([imageVersionId, userId])
-  @@index([imageVersionId])
+  @@unique([assetVersionId, userId])
+  @@index([assetVersionId])
 }
 
 model Comment {
-  id             String        @id @default(cuid())
+  id             String              @id @default(cuid())
   content        String
-  imageVersionId String
-  imageVersion   ImageVersion  @relation(fields: [imageVersionId], references: [id], onDelete: Cascade)
+  assetVersionId String              @map("imageVersionId")
+  assetVersion   AssetVersion        @relation(fields: [assetVersionId], references: [id], onDelete: Cascade)
   userId         String
-  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  parentId       String?       @map("parent_id")
-  parent         Comment?      @relation("CommentToComment", fields: [parentId], references: [id], onDelete: Cascade)
-  replies        Comment[]     @relation("CommentToComment")
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentId       String?             @map("parent_id")
+  parent         Comment?            @relation("CommentToComment", fields: [parentId], references: [id], onDelete: Cascade)
+  replies        Comment[]           @relation("CommentToComment")
   likes          CommentLike[]
   annotation     Json?
   timestamp      Float?
   timestampEnd   Float?
   page           Int?
   modelAnchor    Json?
-  resolved       Boolean          @default(false)
-  internal       Boolean          @default(false)
+  resolved       Boolean             @default(false)
+  internal       Boolean             @default(false)
   mentions       CommentMention[]
   attachments    CommentAttachment[]
   revisions      CommentRevision[]
   revisionChecks RevisionCheck[]
+  proposals      Proposal[]
+  agentRuns      AgentRun[]          @relation("AgentRunTrigger")
   editedAt       DateTime?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
 
-  @@index([imageVersionId, createdAt])
+  @@index([assetVersionId, createdAt])
   @@index([parentId])
   @@index([userId])
   @@index([content(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 
 model RevisionCheck {
-  id             String              @id @default(cuid())
-  commentId      String
-  comment        Comment             @relation(fields: [commentId], references: [id], onDelete: Cascade)
-  imageVersionId String
-  imageVersion   ImageVersion        @relation(fields: [imageVersionId], references: [id], onDelete: Cascade)
-  userId         String?
-  user           User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
-  status         RevisionCheckStatus
-  resolvedComment Boolean            @default(false)
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  id              String              @id @default(cuid())
+  commentId       String
+  comment         Comment             @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  assetVersionId  String              @map("imageVersionId")
+  assetVersion    AssetVersion        @relation(fields: [assetVersionId], references: [id], onDelete: Cascade)
+  userId          String?
+  user            User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status          RevisionCheckStatus
+  resolvedComment Boolean             @default(false)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
-  @@unique([commentId, imageVersionId])
-  @@index([imageVersionId])
+  @@unique([commentId, assetVersionId])
+  @@index([assetVersionId])
 }
 
 model CommentRevision {
-  id          String   @id @default(cuid())
-  commentId   String
-  comment     Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
-  content     String
-  editedById  String?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  commentId  String
+  comment    Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  content    String
+  editedById String?
+  createdAt  DateTime @default(now())
 
   @@index([commentId, createdAt])
 }
@@ -525,4 +592,127 @@ model OAuthSigningKey {
   createdAt  DateTime  @default(now())
 
   @@index([retiredAt, createdAt])
+}
+
+model Proposal {
+  id                String         @id @default(cuid())
+  baseVersionId     String
+  baseVersion       AssetVersion   @relation("ProposalBase", fields: [baseVersionId], references: [id], onDelete: Cascade)
+  projectId         String
+  project           Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title             String
+  origin            VersionOrigin
+  recipe            Json
+  status            ProposalStatus @default(RENDERING)
+  mediaType         MediaType
+  url               String?
+  thumbnailUrl      String?
+  duration          Float?
+  failureReason     String?
+  commentId         String?
+  comment           Comment?       @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  authorId          String?
+  author            User?          @relation("ProposalAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  agentRunId        String?
+  agentRun          AgentRun?      @relation(fields: [agentRunId], references: [id], onDelete: SetNull)
+  decidedById       String?
+  decidedBy         User?          @relation("ProposalDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt         DateTime?
+  acceptedVersionId String?        @unique
+  acceptedVersion   AssetVersion?  @relation("ProposalOutcome", fields: [acceptedVersionId], references: [id], onDelete: SetNull)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([baseVersionId, createdAt])
+  @@index([projectId, status])
+  @@index([agentRunId])
+  @@index([commentId])
+}
+
+model Job {
+  id          String    @id @default(cuid())
+  kind        String
+  payload     Json
+  status      JobStatus @default(QUEUED)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  runAfter    DateTime  @default(now())
+  lockedBy    String?
+  lockedUntil DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, runAfter])
+  @@index([status, lockedUntil])
+}
+
+model Recipe {
+  id        String    @id @default(cuid())
+  projectId String
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  mediaType MediaType
+  steps     Json
+  authorId  String?
+  author    User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([projectId, name])
+}
+
+model Agent {
+  id               String       @id @default(cuid())
+  projectId        String
+  project          Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId           String       @unique
+  user             User         @relation("AgentIdentity", fields: [userId], references: [id], onDelete: Cascade)
+  handle           String
+  runtime          AgentRuntime @default(HOSTED)
+  model            String?
+  instructions     String?
+  apiKeyCiphertext String?
+  maxRunsPerDay    Int          @default(50)
+  enabled          Boolean      @default(true)
+  createdById      String?
+  createdBy        User?        @relation("AgentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  runs             AgentRun[]
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([projectId, handle])
+}
+
+model AgentRun {
+  id               String         @id @default(cuid())
+  agentId          String
+  agent            Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  projectId        String
+  requestedById    String?
+  requestedBy      User?          @relation("AgentRunRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  triggerCommentId String?
+  triggerComment   Comment?       @relation("AgentRunTrigger", fields: [triggerCommentId], references: [id], onDelete: SetNull)
+  assetVersionId   String?
+  assetVersion     AssetVersion?  @relation(fields: [assetVersionId], references: [id], onDelete: SetNull)
+  instruction      String
+  runtime          AgentRuntime
+  status           AgentRunStatus @default(QUEUED)
+  tokenHash        String?        @unique
+  tokenExpiresAt   DateTime?
+  claimedBy        String?
+  summary          String?
+  failureReason    String?
+  steps            Json?
+  inputTokens      Int            @default(0)
+  outputTokens     Int            @default(0)
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  proposals        Proposal[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([agentId, createdAt])
+  @@index([projectId, createdAt])
+  @@index([status, runtime])
 }

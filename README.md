@@ -45,7 +45,9 @@ through that app. See [docs/ai-integration.md](docs/ai-integration.md).
 - **Review & approval** — reviewers approve or request changes per version with
   optional notes and due dates; a single "changes requested" outweighs any number
   of approvals, and status is live, audited and summarised per project
-- **Version control** — upload new versions of a file while preserving its feedback history
+- **Quick edits** — fix what reviewers ask for without leaving review: crop, tone, blur a region, trim, cut, speed, mute, reframe, recentre, rescale, recolour, reduce polygons and more, rendered on the server with a live preview. Every edit arrives as a proposal an editor accepts, and the new version records its parent and exact recipe. Save recipes and apply them to many files at once, or connect your own services as extra operations
+- **AI agents in the thread** — add an agent to a project and mention it like a teammate (`@fixer this is too dark`). It looks at the file, replies and proposes edits; it can never accept, upload or delete. Agents run on the server with your Anthropic API key, or on your own computer through Claude Code
+- **Version control** — upload new versions of a file while preserving its feedback history; versions made from edits show where they came from
 - **Revision check** — open feedback from earlier versions carries forward as a checklist on each new version; confirm each item fixed or still open, see the original drawing in place, and get warned before approving with items unchecked
 - **Visual version diff** — swipe, onion skin and pixel difference with changed areas outlined for images; a deviation heatmap with an adjustable tolerance and point measurements for 3D models; frame-locked synced playback when comparing two video versions
 - **Resumable uploads** — large files go up in chunks that survive dropped connections, flaky mobile networks and page reloads
@@ -58,7 +60,7 @@ through that app. See [docs/ai-integration.md](docs/ai-integration.md).
   and use limits
 - **Exports & reports** — annotated PNGs plus JSON/CSV/printable reports of every version, comment and resolution
 - **Notifications** — in-app, with email delivery for members who are offline (any SMTP provider)
-- **AI assistants (MCP)** — a built-in Model Context Protocol server with 59 tools, resources and review prompts; assistants connect with OAuth 2.1 (dynamic registration, PKCE, consent, scoped and revocable tokens), and scripts use personal access tokens
+- **AI assistants (MCP)** — a built-in Model Context Protocol server with 72 tools (including quick edits, recipes and agents), resources and review prompts; assistants connect with OAuth 2.1 (dynamic registration, PKCE, consent, scoped and revocable tokens), and scripts use personal access tokens
 - **OAuth login** — Google and GitHub buttons appear automatically when configured, alongside email/password
 - **Admin panel** — user/project management, usage stats and a full **audit log** of security-relevant actions
 - **Pluggable storage** — local disk by default, or any S3-compatible object store (AWS S3, Cloudflare R2, MinIO). Media is served through a membership-checked route, so removing someone actually revokes their access to the files
@@ -149,19 +151,21 @@ sculpt/
 ├── apps/
 │   ├── api/                  # Express + Prisma backend
 │   │   └── src/
-│   │       ├── modules/      # feature modules (auth, projects, media, comments, …)
+│   │       ├── modules/      # feature modules (auth, projects, media, comments, edits, agents, …)
+│   │       ├── jobs/         # durable job queue + worker
 │   │       ├── storage/      # storage port + local/S3 adapters
 │   │       ├── realtime/     # Socket.IO server
 │   │       ├── middleware/   # auth + upload middleware
 │   │       └── lib/          # prisma, redis, presence, errors
-│   ├── web/                  # Next.js frontend
-│   └── mcp/                  # MCP server for AI assistants
+│   ├── web/                  # Next.js frontend (src/features/<feature>)
+│   ├── mcp/                  # MCP server for AI assistants
+│   └── agent-bridge/         # sculpt-agent: runs local agents through Claude Code
 ├── docs/                     # architecture & deployment guides
 ├── docker-compose.yml        # dev infrastructure (Postgres + Redis)
 └── docker-compose.selfhost.yml  # full self-hosted stack
 ```
 
-More detail in [docs/architecture.md](docs/architecture.md).
+More detail in [docs/architecture.md](docs/architecture.md); a file-by-file map is in [docs/codemap.md](docs/codemap.md).
 
 ## Documentation
 
@@ -170,6 +174,8 @@ More detail in [docs/architecture.md](docs/architecture.md).
 | [docs/showcase.md](docs/showcase.md) | screenshots and recordings of image, video, PDF and 3D review in action |
 | [docs/architecture.md](docs/architecture.md) | how the codebase fits together, and why |
 | [docs/ai-integration.md](docs/ai-integration.md) | connecting AI assistants: MCP server, OAuth 2.1, scopes, tokens |
+| [docs/iteration-engine.md](docs/iteration-engine.md) | quick edits, proposals, recipes, the job worker and agents |
+| [docs/codemap.md](docs/codemap.md) | where everything lives, generated from the source |
 | [docs/deployment.md](docs/deployment.md) | hosting, environment variables, TLS, scaling out |
 | [docs/backup-and-restore.md](docs/backup-and-restore.md) | what to back up, how to restore, how to verify |
 | [docs/openapi.yaml](docs/openapi.yaml) | full REST API reference (OpenAPI 3.1) |

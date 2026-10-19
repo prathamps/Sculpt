@@ -35,8 +35,8 @@ import {
 
 const user = (id: string) => ({ id, name: id, avatarUrl: null })
 
-const socketIds = async (imageVersionId: string): Promise<string[]> =>
-	(await getViewers(imageVersionId)).map((viewer) => viewer.socketId).sort()
+const socketIds = async (assetVersionId: string): Promise<string[]> =>
+	(await getViewers(assetVersionId)).map((viewer) => viewer.socketId).sort()
 
 describe("viewerPresence", () => {
 	it("tracks viewers per version and per socket", async () => {

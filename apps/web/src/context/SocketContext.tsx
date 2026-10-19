@@ -19,16 +19,16 @@ interface SocketContextType {
 	socket: Socket | null
 	isConnected: boolean
 	reconnectCount: number
-	joinImageVersion: (imageVersionId: string) => void
-	leaveImageVersion: (imageVersionId: string) => void
+	joinAssetVersion: (assetVersionId: string) => void
+	leaveAssetVersion: (assetVersionId: string) => void
 }
 
 const SocketContext = createContext<SocketContextType>({
 	socket: null,
 	isConnected: false,
 	reconnectCount: 0,
-	joinImageVersion: () => {},
-	leaveImageVersion: () => {},
+	joinAssetVersion: () => {},
+	leaveAssetVersion: () => {},
 })
 
 export const useSocket = () => useContext(SocketContext)
@@ -65,7 +65,7 @@ export const SocketProvider = ({ children }: SocketProviderProps) => {
 
 			const rejoinVersionId = joinedVersionRef.current
 			if (rejoinVersionId) {
-				instance.emit("joinImageVersion", rejoinVersionId)
+				instance.emit("joinAssetVersion", rejoinVersionId)
 			}
 
 			if (hasConnectedBeforeRef.current) {
@@ -89,26 +89,26 @@ export const SocketProvider = ({ children }: SocketProviderProps) => {
 		}
 	}, [isAuthenticated, userId])
 
-	const joinImageVersion = useCallback(
-		(imageVersionId: string) => {
-			if (!imageVersionId) return
+	const joinAssetVersion = useCallback(
+		(assetVersionId: string) => {
+			if (!assetVersionId) return
 
 			const previous = joinedVersionRef.current
-			if (previous === imageVersionId) return
+			if (previous === assetVersionId) return
 
-			if (previous && socket) socket.emit("leaveImageVersion", previous)
+			if (previous && socket) socket.emit("leaveAssetVersion", previous)
 
-			joinedVersionRef.current = imageVersionId
-			if (socket?.connected) socket.emit("joinImageVersion", imageVersionId)
+			joinedVersionRef.current = assetVersionId
+			if (socket?.connected) socket.emit("joinAssetVersion", assetVersionId)
 		},
 		[socket]
 	)
 
-	const leaveImageVersion = useCallback(
-		(imageVersionId: string) => {
-			if (joinedVersionRef.current !== imageVersionId) return
+	const leaveAssetVersion = useCallback(
+		(assetVersionId: string) => {
+			if (joinedVersionRef.current !== assetVersionId) return
 			joinedVersionRef.current = null
-			if (socket?.connected) socket.emit("leaveImageVersion", imageVersionId)
+			if (socket?.connected) socket.emit("leaveAssetVersion", assetVersionId)
 		},
 		[socket]
 	)
@@ -118,10 +118,10 @@ export const SocketProvider = ({ children }: SocketProviderProps) => {
 			socket,
 			isConnected,
 			reconnectCount,
-			joinImageVersion,
-			leaveImageVersion,
+			joinAssetVersion,
+			leaveAssetVersion,
 		}),
-		[socket, isConnected, reconnectCount, joinImageVersion, leaveImageVersion]
+		[socket, isConnected, reconnectCount, joinAssetVersion, leaveAssetVersion]
 	)
 
 	return (

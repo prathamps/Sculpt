@@ -1,5 +1,5 @@
-import { AdminLayout } from "@/components/AdminLayout"
-import { AdminOAuthClients } from "@/components/AdminOAuthClients"
+import { AdminLayout } from "@/features/admin/AdminLayout"
+import { AdminOAuthClients } from "@/features/admin/AdminOAuthClients"
 
 export default function AdminOAuthClientsPage() {
 	return (

@@ -8,6 +8,9 @@ All notable changes to Sculpt are recorded here. The format follows
 
 ### Upgrade notes
 
+- **Images are now called assets everywhere outside the database.** REST paths moved from `/api/images/…`, `/api/projects/:id/images…` and `/api/export/image/…` to `/api/assets/…`, `/api/projects/:id/assets…` and `/api/export/asset/…`; the old paths keep working for now. JSON fields were renamed: `imageId` → `assetId`, `imageIds` → `assetIds`, `imageVersionId` → `assetVersionId`, `imageVersion` → `assetVersion`, `image` → `asset` (nested relations and report JSON), `images` → `assets` (project and admin payloads), `imageCount` → `assetCount`. Socket events `joinImageVersion` / `leaveImageVersion` are now `joinAssetVersion` / `leaveAssetVersion`. Web URLs moved to `/project/:id/asset/:assetId` and old links redirect. Audit log labels are unchanged. No data is migrated: the tables keep their names.
+- **Background jobs.** Quick-edit renders and hosted agents run as durable jobs in Postgres. By default the API runs them (`WORKER_MODE=inline`); to run them separately, start `npm run worker` (or the `worker` profile) and set `WORKER_MODE=external` on the API. The new migration adds `Proposal`, `Recipe`, `Job`, `Agent` and `AgentRun` and lineage columns on versions.
+
 - **AI assistants can now connect to Sculpt.** Nothing changes until you opt
   in: deploy `apps/mcp` (the `ai` profile in `docker-compose.selfhost.yml`)
   and set `MCP_RESOURCE_URL` and a shared `MCP_CLIENT_SECRET` on both the API
@@ -32,6 +35,12 @@ All notable changes to Sculpt are recorded here. The format follows
 - The migration backfills audit sequence numbers and classifies existing
   stored files. Entries written before it are reported as unchained by
   verification.
+
+### Added
+
+- **Quick edits and proposals**: server-rendered image, video and GLB edits from a catalog of typed operations, previewed live in the browser, proposed for editors to accept, with each accepted version recording its parent, origin and recipe. Saved recipes apply to up to 25 files at once. External services can be added as operations with `EDIT_PROVIDERS`.
+- **Agents**: AI project members people mention in comments. Hosted agents use the project owner's Anthropic API key; local agents run through Claude Code with `apps/agent-bridge`. Agents act with short-lived run tokens limited to reading, commenting and proposing.
+- **Navigation for people and AI**: feature folders in the web app, a README in every feature folder and a generated `docs/codemap.md` checked in CI.
 
 ### Upgrade notes for video review
 

@@ -8,11 +8,13 @@ import {
 	projectIdFromParam,
 	requireProjectRole,
 } from "../../middleware/authorize.middleware"
-import { projectImagesRouter } from "../media/images.routes"
+import { projectAssetsRouter } from "../media/assets.routes"
 import { projectReviewRouter } from "../reviews/reviews.routes"
+import { projectProposalRouter, projectRecipeRouter } from "../edits/edits.routes"
+import { projectAgentRouter } from "../agents/agents.routes"
 import {
 	projectFoldersRouter,
-	projectImageFolderRouter,
+	projectAssetFolderRouter,
 } from "../folders/folders.routes"
 import {
 	changeMemberRoleSchema,
@@ -108,8 +110,11 @@ router.delete(
 )
 
 router.use("/:projectId/folders", projectFoldersRouter)
-router.use("/:projectId/images", projectImageFolderRouter)
-router.use("/:projectId/images", projectImagesRouter)
+router.use("/:projectId/assets", projectAssetFolderRouter)
+router.use("/:projectId/assets", projectAssetsRouter)
 router.use("/:projectId/reviews", projectReviewRouter)
+router.use("/:projectId/proposals", projectProposalRouter)
+router.use("/:projectId/recipes", projectRecipeRouter)
+router.use("/:projectId/agents", projectAgentRouter)
 
 export default router

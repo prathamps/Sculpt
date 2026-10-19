@@ -19,11 +19,11 @@ export const moveFolderSchema = z.object({
 	parentId: z.string().max(64).nullable(),
 })
 
-export const moveImageSchema = z.object({
+export const moveAssetSchema = z.object({
 	folderId: z.string().max(64).nullable(),
 })
 
-export const moveImagesSchema = z.object({
-	imageIds: z.array(z.string().max(64)).min(1).max(100),
+export const moveAssetsSchema = z.object({
+	assetIds: z.array(z.string().max(64)).min(1).max(100),
 	folderId: z.string().max(64).nullable(),
 })

@@ -80,18 +80,18 @@ export const folderTools = [
 	defineTool({
 		name: "move_media",
 		title: "Move media into a folder",
-		description: "Moves one or more media items into a folder, or to the top level with folderId null.",
+		description: "Moves one or more assets into a folder, or to the top level with folderId null.",
 		scope: "sculpt:content",
 		effect: "write",
 		idempotent: true,
 		input: {
 			projectId: idOf("project"),
-			imageIds: z.array(z.string().max(64)).min(1).max(100).describe("Media ids to move."),
+			assetIds: z.array(z.string().max(64)).min(1).max(100).describe("Media ids to move."),
 			folderId: optionalFolder,
 		},
-		run: async ({ projectId, imageIds, folderId }, { api }) => ({
-			summary: `Moved ${imageIds.length} item(s).`,
-			data: await api.patch(`/api/projects/${pathSegment(projectId)}/images/folder`, { imageIds, folderId }),
+		run: async ({ projectId, assetIds, folderId }, { api }) => ({
+			summary: `Moved ${assetIds.length} item(s).`,
+			data: await api.patch(`/api/projects/${pathSegment(projectId)}/assets/folder`, { assetIds, folderId }),
 		}),
 	}),
 ]

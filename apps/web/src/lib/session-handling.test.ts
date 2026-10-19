@@ -5,7 +5,7 @@ import { safeDestination } from "@/context/AuthContext"
 describe("signalsLostSession", () => {
 	it("treats a 401 on an authenticated endpoint as an expired session", () => {
 		expect(signalsLostSession(401, "/api/projects/p1")).toBe(true)
-		expect(signalsLostSession(401, "/api/images/versions/v1/comments")).toBe(
+		expect(signalsLostSession(401, "/api/assets/versions/v1/comments")).toBe(
 			true
 		)
 	})

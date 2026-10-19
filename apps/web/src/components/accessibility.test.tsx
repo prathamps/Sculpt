@@ -1,15 +1,15 @@
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { render, waitFor } from "@testing-library/react"
 import { accessibilityViolations } from "@/test-support/axe"
-import { TwoFactorChallengeForm } from "./TwoFactorChallengeForm"
+import { TwoFactorChallengeForm } from "@/features/auth/TwoFactorChallengeForm"
 import { CopyableLink } from "./CopyableLink"
-import { VersionMenu } from "./VersionMenu"
-import { ViewerPresenceStrip } from "./ViewerPresenceStrip"
+import { VersionMenu } from "@/features/media/VersionMenu"
+import { ViewerPresenceStrip } from "@/features/viewer/ViewerPresenceStrip"
 import { LoadMoreTrigger } from "./LoadMoreTrigger"
-import { MemberList } from "./MemberList"
-import { ProjectSettingsModal } from "./ProjectSettingsModal"
-import { AdminAuditLog } from "./AdminAuditLog"
-import { ImageVersion, Project, ProjectMember } from "@/types"
+import { MemberList } from "@/features/projects/MemberList"
+import { ProjectSettingsModal } from "@/features/projects/ProjectSettingsModal"
+import { AdminAuditLog } from "@/features/admin/AdminAuditLog"
+import { AssetVersion, Project, ProjectMember } from "@/types"
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -37,7 +37,7 @@ beforeEach(() => {
 const versions = [
 	{ id: "v1", versionName: "Version 1" },
 	{ id: "v2", versionName: "Version 2" },
-] as ImageVersion[]
+] as AssetVersion[]
 
 const members = [
 	{ role: "OWNER", user: { id: "u1", name: "Ada", email: "ada@example.com" } },
@@ -51,7 +51,7 @@ const project = {
 	watermarkViewers: false,
 	members,
 	coverImage: null,
-	imageCount: 0,
+	assetCount: 0,
 	createdAt: "2026-01-01T00:00:00.000Z",
 } as Project
 

@@ -2,11 +2,11 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useAdminAuth } from "@/context/AdminAuthContext"
+import { useAdminAuth } from "@/features/admin/AdminAuthContext"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { TwoFactorChallengeForm } from "@/components/TwoFactorChallengeForm"
+import { TwoFactorChallengeForm } from "@/features/auth/TwoFactorChallengeForm"
 
 export default function AdminLoginPage() {
 	const { adminLogin, completeAdminSignIn } = useAdminAuth()

@@ -85,8 +85,8 @@ export const annotationsFor = (placement: AnnotationPlacement, now = Date.now())
 	}))
 }
 
-const commentsOf = (versionId: string) => `/api/images/versions/${pathSegment(versionId)}/comments`
-const comment = (commentId: string) => `/api/images/comments/${pathSegment(commentId)}`
+const commentsOf = (versionId: string) => `/api/assets/versions/${pathSegment(versionId)}/comments`
+const comment = (commentId: string) => `/api/assets/comments/${pathSegment(commentId)}`
 
 const commentBody = {
 	content: z.string().trim().min(1).max(5000).describe("The comment text."),

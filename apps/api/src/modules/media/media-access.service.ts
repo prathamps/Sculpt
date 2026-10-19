@@ -1,5 +1,5 @@
 import path from "path"
-import { MediaAssetKind } from "@prisma/client"
+import { StoredFileKind } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
 import { logger } from "../../lib/logger"
 import { TtlCache, cachePositive } from "../../lib/ttl-cache"
@@ -8,14 +8,14 @@ const ASSET_OWNER_CACHE_TTL_MS = 60000
 
 export interface StoredAsset {
 	projectId: string
-	kind: MediaAssetKind
-	imageVersionId: string | null
+	kind: StoredFileKind
+	assetVersionId: string | null
 }
 
 export interface AssetToRecord {
 	url: string | null | undefined
-	kind: MediaAssetKind
-	imageVersionId?: string | null
+	kind: StoredFileKind
+	assetVersionId?: string | null
 }
 
 const assetOwners = new TtlCache<StoredAsset>(ASSET_OWNER_CACHE_TTL_MS)
@@ -36,10 +36,10 @@ export const versionAssets = (version: {
 	proxyUrl: string | null
 	proxyLowUrl?: string | null
 }): AssetToRecord[] => [
-	{ url: version.url, kind: "ORIGINAL", imageVersionId: version.id },
-	{ url: version.proxyUrl, kind: "PROXY", imageVersionId: version.id },
-	{ url: version.proxyLowUrl ?? null, kind: "PROXY", imageVersionId: version.id },
-	{ url: version.thumbnailUrl, kind: "THUMBNAIL", imageVersionId: version.id },
+	{ url: version.url, kind: "ORIGINAL", assetVersionId: version.id },
+	{ url: version.proxyUrl, kind: "PROXY", assetVersionId: version.id },
+	{ url: version.proxyLowUrl ?? null, kind: "PROXY", assetVersionId: version.id },
+	{ url: version.thumbnailUrl, kind: "THUMBNAIL", assetVersionId: version.id },
 ]
 
 export const recordProjectAssets = async (
@@ -50,14 +50,14 @@ export const recordProjectAssets = async (
 		.map((asset) => ({
 			storedPath: asset.url ? storedPathOf(asset.url) : null,
 			kind: asset.kind,
-			imageVersionId: asset.imageVersionId ?? null,
+			assetVersionId: asset.assetVersionId ?? null,
 		}))
 		.filter((row): row is typeof row & { storedPath: string } => !!row.storedPath)
 
 	if (rows.length === 0) return
 
 	try {
-		await prisma.mediaAsset.createMany({
+		await prisma.storedFile.createMany({
 			data: rows.map((row) => ({ ...row, projectId })),
 			skipDuplicates: true,
 		})
@@ -77,7 +77,7 @@ export const forgetProjectAssets = async (
 	storedPaths.forEach((storedPath) => assetOwners.delete(storedPath))
 
 	try {
-		await prisma.mediaAsset.deleteMany({
+		await prisma.storedFile.deleteMany({
 			where: { storedPath: { in: storedPaths } },
 		})
 	} catch (error) {
@@ -85,12 +85,24 @@ export const forgetProjectAssets = async (
 	}
 }
 
+export const adoptStoredFiles = async (files: AssetToRecord[]): Promise<void> => {
+	for (const file of files) {
+		const storedPath = file.url ? storedPathOf(file.url) : null
+		if (!storedPath) continue
+		assetOwners.delete(storedPath)
+		await prisma.storedFile.updateMany({
+			where: { storedPath },
+			data: { kind: file.kind, assetVersionId: file.assetVersionId ?? null },
+		})
+	}
+}
+
 export const assetForStoredPath = async (
 	storedPath: string
 ): Promise<StoredAsset | null> =>
 	cachePositive(assetOwners, storedPath, async () =>
-		prisma.mediaAsset.findUnique({
+		prisma.storedFile.findUnique({
 			where: { storedPath },
-			select: { projectId: true, kind: true, imageVersionId: true },
+			select: { projectId: true, kind: true, assetVersionId: true },
 		})
 	)

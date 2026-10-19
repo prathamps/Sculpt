@@ -8,7 +8,7 @@ export interface FolderNode {
 	id: string
 	name: string
 	parentId: string | null
-	imageCount: number
+	assetCount: number
 }
 
 const isNameConflict = (error: unknown): boolean =>
@@ -63,14 +63,14 @@ export const listFolders = async (projectId: string): Promise<FolderNode[]> => {
 			id: true,
 			name: true,
 			parentId: true,
-			_count: { select: { images: true } },
+			_count: { select: { assets: true } },
 		},
 	})
 	return folders.map((folder) => ({
 		id: folder.id,
 		name: folder.name,
 		parentId: folder.parentId,
-		imageCount: folder._count.images,
+		assetCount: folder._count.assets,
 	}))
 }
 
@@ -192,33 +192,33 @@ export const deleteFolder = async (
 	await prisma.folder.delete({ where: { id: folderId } })
 }
 
-export const moveImageToFolder = async (
-	imageId: string,
+export const moveAssetToFolder = async (
+	assetId: string,
 	projectId: string,
 	folderId: string | null
 ): Promise<void> => {
-	await moveImagesToFolder([imageId], projectId, folderId)
+	await moveAssetsToFolder([assetId], projectId, folderId)
 }
 
-export const moveImagesToFolder = async (
-	imageIds: string[],
+export const moveAssetsToFolder = async (
+	assetIds: string[],
 	projectId: string,
 	folderId: string | null
 ): Promise<number> => {
-	const ids = Array.from(new Set(imageIds))
+	const ids = Array.from(new Set(assetIds))
 	if (ids.length === 0) return 0
 
-	const owned = await prisma.image.findMany({
+	const owned = await prisma.asset.findMany({
 		where: { id: { in: ids }, projectId },
 		select: { id: true },
 	})
 	if (owned.length !== ids.length) {
-		throw new NotFoundError("Image not found")
+		throw new NotFoundError("File not found")
 	}
 
 	if (folderId) await requireFolderInProject(folderId, projectId)
 
-	const { count } = await prisma.image.updateMany({
+	const { count } = await prisma.asset.updateMany({
 		where: { id: { in: ids }, projectId },
 		data: { folderId },
 	})

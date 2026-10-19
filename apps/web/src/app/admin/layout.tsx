@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { useAdminAuth } from "@/context/AdminAuthContext"
+import { useAdminAuth } from "@/features/admin/AdminAuthContext"
 import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 
