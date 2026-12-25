@@ -4,7 +4,11 @@
 	"type": "module",
 	"scripts": {
 		"smoke": "node smoke.mjs",
-		"oauth": "node oauth-security.mjs"
+		"oauth": "node oauth-security.mjs",
+		"showcase:assets": "node showcase/build-assets.mjs",
+		"showcase:seed": "node showcase/seed.mjs",
+		"showcase:capture": "node showcase/capture.mjs",
+		"showcase:assemble": "node showcase/assemble.mjs"
 	},
 	"devDependencies": {
 		"playwright-core": "^1.61.1",
