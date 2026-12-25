@@ -72,12 +72,14 @@ export const isRemoteOperation = (operation: EditOperation): operation is Remote
 
 export const fraction = z.number().min(0).max(1)
 
+const SMALLEST_REGION_SIDE = 0.001
+
 export const region = z
 	.object({
 		x: fraction.describe("Left edge as a fraction of the width, from 0 to 1"),
 		y: fraction.describe("Top edge as a fraction of the height, from 0 to 1"),
-		width: z.number().gt(0).max(1).describe("Width as a fraction of the full width"),
-		height: z.number().gt(0).max(1).describe("Height as a fraction of the full height"),
+		width: z.number().min(SMALLEST_REGION_SIDE).max(1).describe("Width as a fraction of the full width"),
+		height: z.number().min(SMALLEST_REGION_SIDE).max(1).describe("Height as a fraction of the full height"),
 	})
 	.refine((value) => value.x + value.width <= 1.0001 && value.y + value.height <= 1.0001, {
 		message: "The region must stay inside the frame",

@@ -232,6 +232,14 @@ All notable changes to Sculpt are recorded here. The format follows
 
 ### Fixed
 
+- A source URL with a malformed percent sequence no longer stops the MCP server.
+- Turning an agent off now cancels its running runs as well as its queued ones, and the project sees the change at once.
+- Proposals an agent makes by applying a recipe are recorded as the agent's work, not as a person's edit.
+- A hosted agent run that fails before it starts now says so in the thread and updates live.
+- On shutdown the API stops picking up new background jobs straight away, so a job is no longer started only to be cut off.
+- Declined proposals, and proposals whose accepted version was deleted, no longer link to files that are gone.
+- A crop narrower than a thousandth of the frame is refused up front.
+- The MCP server gives up on a stalled API call instead of waiting for ever.
 - **Primary buttons in the dark theme failed contrast** (3.9:1). Their text is
   now dark on the terracotta fill (above 4.5:1), and the account menu's
   accessible name now includes the name it shows. Toasts use the theme's

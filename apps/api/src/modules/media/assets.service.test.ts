@@ -27,6 +27,7 @@ vi.mock("../../lib/prisma", () => ({
 		},
 		proposal: {
 			findMany: vi.fn().mockResolvedValue([]),
+			updateMany: vi.fn().mockResolvedValue({ count: 0 }),
 		},
 	},
 }))
@@ -308,6 +309,10 @@ describe("deleteAssetVersion", () => {
 
 		expect(mockedStorage.remove).toHaveBeenCalledWith("uploads/v2.mp4")
 		expect(mockedStorage.remove).toHaveBeenCalledWith("uploads/v2-thumb.jpg")
+		expect(mocked.proposal.updateMany).toHaveBeenCalledWith({
+			where: { acceptedVersionId: "v2" },
+			data: { url: null, thumbnailUrl: null },
+		})
 	})
 
 	it("removes files attached to the version comments", async () => {

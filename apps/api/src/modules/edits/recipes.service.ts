@@ -2,7 +2,7 @@ import { MediaType, Prisma, Recipe } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors"
 import { RecipeStepInput, normalizeRecipe } from "./recipe"
-import { ProposalView, assertRenderCapacity, createProposal } from "./proposals.service"
+import { ProposalAttribution, ProposalView, assertRenderCapacity, createProposal } from "./proposals.service"
 
 export const MAX_ASSETS_PER_APPLY = 25
 
@@ -70,7 +70,8 @@ export const applyRecipe = async (
 	recipeId: string,
 	projectId: string,
 	assetIds: string[],
-	authorId: string
+	authorId: string,
+	attribution: ProposalAttribution = {}
 ): Promise<ApplyResult> => {
 	const unique = Array.from(new Set(assetIds))
 	if (unique.length === 0) throw new ValidationError("Choose at least one asset")
@@ -97,6 +98,8 @@ export const applyRecipe = async (
 				title: recipe.name,
 				steps: recipe.steps as unknown as RecipeStepInput[],
 				authorId,
+				origin: attribution.origin,
+				agentRunId: attribution.agentRunId,
 				capacityChecked: true,
 			})
 		)

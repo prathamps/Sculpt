@@ -16,6 +16,7 @@ import { FixedWindowLimiter, createFixedWindowLimiter } from "./rate-limit.js"
 const BASE64_OVERHEAD = 1.4
 const JSON_ENVELOPE_BYTES = 1024 * 1024
 const METADATA_CACHE_MS = 5 * 60000
+const METADATA_TIMEOUT_MS = 15000
 const METADATA_MAX_AGE_SECONDS = 300
 const RATE_LIMIT_WINDOW_MS = 60000
 const UNKNOWN_ADDRESS = "unknown"
@@ -156,7 +157,9 @@ const cachedAuthorizationServerMetadata = (config: McpConfig) => {
 	let cached: { body: unknown; fetchedAt: number } | null = null
 	return async (): Promise<unknown> => {
 		if (cached && Date.now() - cached.fetchedAt < METADATA_CACHE_MS) return cached.body
-		const response = await fetch(`${config.apiUrl}/.well-known/oauth-authorization-server`)
+		const response = await fetch(`${config.apiUrl}/.well-known/oauth-authorization-server`, {
+			signal: AbortSignal.timeout(METADATA_TIMEOUT_MS),
+		})
 		if (!response.ok) throw new Error(`Authorization server metadata returned ${response.status}`)
 		cached = { body: await response.json(), fetchedAt: Date.now() }
 		return cached.body

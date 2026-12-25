@@ -73,6 +73,8 @@ export const assertRenderCapacity = async (projectId: string, additional = 1): P
 	}
 }
 
+export type ProposalAttribution = Pick<ProposalRequest, "origin" | "agentRunId">
+
 export const createProposal = async (request: ProposalRequest): Promise<ProposalView> => {
 	const base = await prisma.assetVersion.findUnique({
 		where: { id: request.baseVersionId },
@@ -216,6 +218,12 @@ export const acceptProposal = async (
 	return accepted
 }
 
+const forgetRenderedOutput = async (where: Prisma.ProposalWhereInput): Promise<void> => {
+	const rendered = await prisma.proposal.findMany({ where, select: { url: true, thumbnailUrl: true } })
+	await prisma.proposal.updateMany({ where, data: { url: null, thumbnailUrl: null } })
+	await discardFiles(rendered.flatMap((proposal) => [proposal.url, proposal.thumbnailUrl]))
+}
+
 export const declineProposal = async (
 	proposalId: string,
 	actor: { userId: string; role: ProjectRole }
@@ -230,7 +238,7 @@ export const declineProposal = async (
 		data: { status: "DECLINED", decidedById: actor.userId, decidedAt: new Date() },
 	})
 	if (count === 0) throw new ConflictError("This proposal was already decided")
-	await discardFiles([proposal.url, proposal.thumbnailUrl])
+	await forgetRenderedOutput({ id: proposalId })
 	const declined = await getProposal(proposalId)
 	announceProposal(declined)
 	return declined

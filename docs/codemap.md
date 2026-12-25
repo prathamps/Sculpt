@@ -21,7 +21,7 @@ AI agents as project members. People mention `@handle` in a comment and the agen
 - `agent-run-tokens.ts` — AGENT_RUN_TOKEN_PREFIX, AGENT_RUN_SCOPES, DEFAULT_RUN_TOKEN_TTL_MS, MAX_RUN_TOKEN_LIFETIME_MS, VerifiedAgentRunToken, clearAgentRunTokenCache, isAgentRunToken, newAgentRunToken, +3 more
 - `agent-run.job.ts` — describeAgentFailure, publicGiveUpReason, agentRunJob
 - `agent-run.maintenance.ts` — UNCLAIMED_LOCAL_RUN_MS, expireUnclaimedLocalRuns, failSilentLocalRuns, startAgentRunMaintenance
-- `agent-runs.service.ts` — AGENT_RUN_JOB, RUN_INCLUDE, RUN_OMIT, AgentRunRecord, AgentRunView, RunRequest, runsStartedToday, requestRun, +9 more
+- `agent-runs.service.ts` — AGENT_RUN_JOB, RUN_INCLUDE, RUN_OMIT, AgentRunRecord, AgentRunView, RunRequest, runsStartedToday, requestRun, +11 more
 - `agent-tools.ts` — AgentToolName, AGENT_TOOLS, annotationFor, ToolOutcome, executeAgentTool
 - `agents.controller.ts` — listAgents, createAgent, updateAgent, requestRun, listRuns, getRun, cancelRun, claimLocalRun, +2 more
 - `agents.routes.ts` — projectAgentRouter, agentRunRouter
@@ -29,7 +29,7 @@ AI agents as project members. People mention `@handle` in a comment and the agen
 - `agents.service.ts` — AGENT_EMAIL_DOMAIN, AGENT_PROJECT_ROLE, HANDLE_PATTERN, MAX_AGENTS_PER_PROJECT, AgentView, AgentInput, AgentPatch, toAgentView, +7 more
 - `hosted-runner.ts` — DEFAULT_AGENT_MODEL, AGENT_MODELS, MAX_AGENT_TURNS, MAX_OUTPUT_TOKENS_PER_RUN, fallbackOptionsFor, AgentStoppedError, StepLog, HostedRunInput, +4 more
 - `sculpt-client.ts` — SculptRequestError, internalApiUrl, SculptClient, readCapped, createSculptClient
-- 4 test files
+- 5 test files
 
 ### `apps/api/src/modules/audit`
 
@@ -83,7 +83,7 @@ The quick-edit engine. Edits are recipes of typed operations that render on the 
 - `edits.controller.ts` — listOperations, createProposal, listVersionProposals, listProjectProposals, getProposal, acceptProposal, declineProposal, listRecipes, +3 more
 - `edits.routes.ts` — operationsRouter, versionProposalRouter, proposalRouter, projectProposalRouter, projectRecipeRouter
 - `edits.schema.ts` — createProposalSchema, operationCatalogQuerySchema, projectProposalsQuerySchema, CreateProposalBody, saveRecipeSchema, applyRecipeSchema, listRecipesQuerySchema
-- `proposals.service.ts` — EDIT_RENDER_JOB, MAX_RENDERING_PER_PROJECT, PROPOSAL_INCLUDE, ProposalView, ProposalRequest, announceProposal, recipeStepsOf, assertRenderCapacity, +7 more
+- `proposals.service.ts` — EDIT_RENDER_JOB, MAX_RENDERING_PER_PROJECT, PROPOSAL_INCLUDE, ProposalView, ProposalRequest, announceProposal, recipeStepsOf, assertRenderCapacity, +8 more
 - `recipe.ts` — MAX_RECIPE_STEPS, recipeStepSchema, recipeStepsSchema, RecipeStepInput, RecipeStep, editableMediaTypeOf, normalizeRecipe, describeRecipe
 - `recipes.service.ts` — MAX_ASSETS_PER_APPLY, RecipeInput, ApplyResult, listRecipes, recipeInProject, saveRecipe, deleteRecipe, applyRecipe
 - 2 test files
@@ -633,8 +633,8 @@ MCP tools grouped by domain. Each tool is one REST call with the caller's delega
 ### `apps/mcp/src/net`
 
 - `address-policy.ts` — withoutBrackets, isPrivateAddress
-- `safe-download.ts` — UnsafeDownloadError, DownloadedFile, DownloadOptions, downloadPublicFile, isPrivateAddress
-- 1 test file
+- `safe-download.ts` — UnsafeDownloadError, DownloadedFile, DownloadOptions, fileNameFrom, downloadPublicFile, isPrivateAddress
+- 2 test files
 
 ### `apps/mcp/src/sculpt`
 

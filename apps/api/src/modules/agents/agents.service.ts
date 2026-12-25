@@ -4,6 +4,7 @@ import { prisma } from "../../lib/prisma"
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors"
 import { openSecret, sealSecret } from "../../lib/secret-box"
 import { forgetMembership } from "../projects/access"
+import { cancelRunsOfAgent } from "./agent-runs.service"
 
 export const AGENT_EMAIL_DOMAIN = "agents.sculpt.invalid"
 export const AGENT_PROJECT_ROLE = "MEMBER" as const
@@ -129,10 +130,7 @@ const setMembership = async (agent: Agent, enabled: boolean): Promise<void> => {
 		})
 	} else {
 		await prisma.projectMember.deleteMany({ where: { projectId: agent.projectId, userId: agent.userId } })
-		await prisma.agentRun.updateMany({
-			where: { agentId: agent.id, status: "QUEUED" },
-			data: { status: "CANCELLED", finishedAt: new Date(), failureReason: "The agent was turned off" },
-		})
+		await cancelRunsOfAgent(agent.id, "The agent was turned off")
 	}
 	forgetMembership(agent.projectId, agent.userId)
 }

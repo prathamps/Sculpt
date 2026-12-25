@@ -27,6 +27,11 @@ export const listOperations = (req: Request, res: Response): void => {
 	res.status(200).json({ operations: operationCatalog(mediaType) })
 }
 
+const attributionOf = (req: Request): proposals.ProposalAttribution => ({
+	origin: (req.user as AuthenticatedUser).kind === "AGENT" ? "AGENT" : "EDIT",
+	agentRunId: req.auth?.method === "agent_run" ? req.auth.tokenId : null,
+})
+
 export const createProposal = async (req: Request, res: Response): Promise<void> => {
 	try {
 		const { userId, projectId } = authorizedScope(res)
@@ -37,8 +42,7 @@ export const createProposal = async (req: Request, res: Response): Promise<void>
 			steps: body.steps,
 			commentId: body.commentId,
 			authorId: userId,
-			origin: (req.user as AuthenticatedUser).kind === "AGENT" ? "AGENT" : "EDIT",
-			agentRunId: req.auth?.method === "agent_run" ? req.auth.tokenId : null,
+			...attributionOf(req),
 		})
 
 		await recordAudit({
@@ -203,7 +207,7 @@ export const deleteRecipe = async (req: Request, res: Response): Promise<void> =
 export const applyRecipe = async (req: Request, res: Response): Promise<void> => {
 	try {
 		const { projectId, userId } = authorizedScope(res)
-		const result = await recipes.applyRecipe(req.params.recipeId, projectId, req.body.assetIds, userId)
+		const result = await recipes.applyRecipe(req.params.recipeId, projectId, req.body.assetIds, userId, attributionOf(req))
 		await recordAudit({
 			action: "recipe.applied",
 			targetType: "recipe",

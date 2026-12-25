@@ -51,6 +51,12 @@ describe("recipes", () => {
 		).toThrow(/Step 2 \(image.crop\).*inside the frame/)
 	})
 
+	it("refuse a crop too thin to leave any picture", () => {
+		expect(() =>
+			normalizeRecipe([{ op: "video.crop", params: { x: 0, y: 0, width: 0.00004, height: 1 } }], "VIDEO")
+		).toThrow(/video.crop/)
+	})
+
 	it("refuse speed steps that together slow a video more than four times", () => {
 		const slow = { op: "video.speed", params: { factor: 0.25 } }
 		const fast = { op: "video.speed", params: { factor: 4 } }

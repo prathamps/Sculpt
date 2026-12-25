@@ -45,9 +45,14 @@ export interface DownloadOptions {
 	deadlineMs?: number
 }
 
-const fileNameFrom = (url: URL): string | null => {
+export const fileNameFrom = (url: URL): string | null => {
 	const name = url.pathname.split("/").filter(Boolean).pop()
-	return name ? decodeURIComponent(name) : null
+	if (!name) return null
+	try {
+		return decodeURIComponent(name)
+	} catch {
+		return name
+	}
 }
 
 const assertFetchable = (url: URL, allowPrivate: boolean): void => {

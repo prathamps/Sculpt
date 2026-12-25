@@ -350,6 +350,10 @@ export const deleteAssetVersion = async (versionId: string): Promise<void> => {
 		...(await unacceptedProposalUrls({ baseVersionId: versionId })),
 	]
 
+	await prisma.proposal.updateMany({
+		where: { acceptedVersionId: versionId },
+		data: { url: null, thumbnailUrl: null },
+	})
 	await prisma.assetVersion.delete({ where: { id: versionId } })
 	await forgetProjectAssets(urls)
 	await Promise.all(urls.map((url) => storage.remove(url)))

@@ -6,7 +6,7 @@ import { logger } from "../../lib/logger"
 import { AppError } from "../../lib/errors"
 import { JobHandler, LEASE_LOST, RAN_TOO_LONG } from "../../jobs/job-handler"
 import { agentApiKey } from "./agents.service"
-import { AGENT_RUN_JOB, finishRun, isRunCancelled, startRun } from "./agent-runs.service"
+import { AGENT_RUN_JOB, failRunBeforeStart, finishRun, isRunCancelled, startRun } from "./agent-runs.service"
 import { extendAgentRunToken } from "./agent-run-tokens"
 import { createSculptClient } from "./sculpt-client"
 import { AgentStoppedError, DEFAULT_AGENT_MODEL, agentSystemPrompt, runHostedAgent } from "./hosted-runner"
@@ -50,13 +50,6 @@ const loadRun = (runId: string) =>
 			},
 		},
 	})
-
-const failQueuedRun = async (runId: string, reason: string): Promise<void> => {
-	await prisma.agentRun.updateMany({
-		where: { id: runId, status: "QUEUED" },
-		data: { status: "FAILED", failureReason: reason, finishedAt: new Date() },
-	})
-}
 
 export const agentRunJob: JobHandler<z.infer<typeof payloadSchema>> = {
 	kind: AGENT_RUN_JOB,
@@ -120,7 +113,7 @@ export const agentRunJob: JobHandler<z.infer<typeof payloadSchema>> = {
 	onGiveUp: async ({ runId }, reason) => {
 		const shown = publicGiveUpReason(reason)
 		if (!SHAREABLE_GIVE_UP_REASONS.has(reason)) logger.error("Hosted agent run gave up", undefined, { runId, reason })
-		await failQueuedRun(runId, shown)
+		await failRunBeforeStart(runId, shown)
 		await finishRun(runId, { status: "FAILED", failureReason: shown })
 	},
 }

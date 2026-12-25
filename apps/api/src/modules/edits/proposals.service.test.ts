@@ -74,6 +74,7 @@ beforeEach(() => {
 	mocked.proposal.create.mockImplementation((async ({ data }: { data: Record<string, unknown> }) => ({ id: "new", status: "RENDERING", ...data })) as never)
 	mocked.proposal.findUnique.mockResolvedValue(readyProposal() as never)
 	mocked.proposal.updateMany.mockResolvedValue({ count: 1 })
+	mocked.proposal.findMany.mockResolvedValue([{ url: "uploads/edit.png", thumbnailUrl: "uploads/thumb.jpg" }] as never)
 	mocked.proposal.update.mockImplementation((async ({ data }: { data: Record<string, unknown> }) => ({ ...readyProposal(), ...data })) as never)
 })
 
@@ -167,6 +168,14 @@ describe("declining a proposal", () => {
 		await declineProposal("p1", { userId: "someone", role: "EDITOR" })
 	})
 
+	it("stops pointing at the files it deleted", async () => {
+		await declineProposal("p1", { userId: "author", role: "MEMBER" })
+		expect(mocked.proposal.updateMany).toHaveBeenCalledWith({
+			where: { id: "p1" },
+			data: { url: null, thumbnailUrl: null },
+		})
+	})
+
 	it("is refused for other members", async () => {
 		await expect(declineProposal("p1", { userId: "someone", role: "MEMBER" })).rejects.toThrow(/Only an editor/)
 		expect(storage.remove).not.toHaveBeenCalled()
@@ -195,6 +204,18 @@ describe("applying a recipe to many assets", () => {
 			{ assetId: "a2", reason: "is not image" },
 			{ assetId: "a3", reason: "not in this project" },
 		])
+	})
+
+	it("records an agent's batch as the agent's work", async () => {
+		mocked.recipe.findFirst.mockResolvedValue({ id: "r1", name: "Grade", mediaType: "IMAGE", steps: [{ op: "image.adjust", params: { exposure: 0.2 } }] } as never)
+		mocked.asset.findMany.mockResolvedValue([{ id: "a1", versions: [{ id: "a1v3", mediaType: "IMAGE" }] }] as never)
+		mocked.assetVersion.findUnique.mockResolvedValue({ id: "a1v3", mediaType: "IMAGE", asset: { projectId: "proj" } } as never)
+
+		await applyRecipe("r1", "proj", ["a1"], "agent-user", { origin: "AGENT", agentRunId: "run1" })
+
+		expect(mocked.proposal.create).toHaveBeenCalledWith(
+			expect.objectContaining({ data: expect.objectContaining({ origin: "AGENT", agentRunId: "run1" }) })
+		)
 	})
 
 	it("checks render capacity for the whole batch up front", async () => {

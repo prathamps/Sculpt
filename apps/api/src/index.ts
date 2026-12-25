@@ -41,6 +41,12 @@ if (!mcpResource()) {
 	)
 }
 
+if (process.env.SCULPT_INSTANCE_ID?.trim()) {
+	logger.info(
+		"Running as one of several API replicas: resumable uploads are assembled on local disk, so share the uploads volume between replicas or route each person to one replica."
+	)
+}
+
 const port = Number(process.env.PORT) || 3001
 
 const DEFAULT_SHUTDOWN_GRACE_MS = 30000
@@ -60,9 +66,10 @@ const shutdownGracefully = (server: http.Server, signal: string): void => {
 		logger.warn("Shutdown grace period elapsed, exiting with work in flight")
 		process.exit(1)
 	}, shutdownGraceMs()).unref()
+	const jobsFinished = inlineWorker?.stop()
 	io.disconnectSockets(true)
 	server.close(() => {
-		void Promise.allSettled([notificationQueueDrained(), inlineWorker?.stop()]).finally(() => {
+		void Promise.allSettled([notificationQueueDrained(), jobsFinished]).finally(() => {
 			logger.info("Server drained, exiting")
 			process.exit(0)
 		})

@@ -5,7 +5,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { io } from "../../realtime/socket"
 import { enqueueJob } from "../../jobs/job-queue"
 import { createComment } from "../comments/comments.service"
-import { newAgentRunToken, revokeAgentRunToken } from "./agent-run-tokens"
+import { clearAgentRunTokenCache, newAgentRunToken, revokeAgentRunToken } from "./agent-run-tokens"
 
 export const AGENT_RUN_JOB = "agent.run"
 const DAY_MS = 24 * 3600000
@@ -155,6 +155,21 @@ export const replyAsAgent = async (run: Pick<AgentRun, "triggerCommentId" | "age
 	}
 }
 
+const failureReply = (reason: string | null | undefined): string =>
+	`I couldn't finish this: ${reason ?? "something went wrong"}.`
+
+export const failRunBeforeStart = async (runId: string, reason: string): Promise<AgentRunRecord | null> => {
+	const { count } = await prisma.agentRun.updateMany({
+		where: { id: runId, status: "QUEUED" },
+		data: { status: "FAILED", failureReason: reason.slice(0, 1000), finishedAt: new Date() },
+	})
+	if (count === 0) return null
+	const run = await prisma.agentRun.findUniqueOrThrow({ where: { id: runId }, omit: RUN_OMIT })
+	await replyAsAgent(run, failureReply(reason))
+	announceRun(run)
+	return run
+}
+
 export interface RunOutcome {
 	status: Extract<AgentRunStatus, "SUCCEEDED" | "FAILED">
 	summary?: string | null
@@ -183,7 +198,7 @@ export const finishRun = async (runId: string, outcome: RunOutcome): Promise<Age
 	const reply =
 		outcome.status === "SUCCEEDED"
 			? outcome.summary || "Done."
-			: `I couldn't finish this: ${outcome.failureReason ?? "something went wrong"}.`
+			: failureReply(outcome.failureReason)
 	await replyAsAgent(run, reply)
 	announceRun(run)
 	return run
@@ -203,6 +218,27 @@ export const cancelRun = async (runId: string, actor: { userId: string; isOwner:
 	const cancelled = await getRun(runId)
 	announceRun(cancelled)
 	return cancelled
+}
+
+export const cancelRunsOfAgent = async (agentId: string, reason: string): Promise<number> => {
+	const unfinished = await prisma.agentRun.findMany({
+		where: { agentId, status: { in: ["QUEUED", "RUNNING"] } },
+		select: { id: true, projectId: true, agentId: true },
+	})
+	if (unfinished.length === 0) return 0
+	await prisma.agentRun.updateMany({
+		where: { id: { in: unfinished.map((run) => run.id) }, status: { in: ["QUEUED", "RUNNING"] } },
+		data: {
+			status: "CANCELLED",
+			finishedAt: new Date(),
+			failureReason: reason,
+			tokenHash: null,
+			tokenExpiresAt: null,
+		},
+	})
+	clearAgentRunTokenCache()
+	for (const run of unfinished) announceRun({ ...run, status: "CANCELLED" })
+	return unfinished.length
 }
 
 export const isRunCancelled = async (runId: string): Promise<boolean> => {
