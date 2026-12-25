@@ -193,6 +193,7 @@ jobs:
       DATABASE_URL: postgresql://sculpt:sculpt@localhost:5432/sculpt
       DIRECT_URL: postgresql://sculpt:sculpt@localhost:5432/sculpt
       JWT_SECRET: ci-smoke-secret-not-for-production-at-least-32-chars
+      MCP_CLIENT_SECRET: ci-smoke-mcp-secret-not-for-production-32-chars
       REDIS_URL: redis://localhost:6379
       FRONTEND_URL: http://localhost:3000
       API_URL: http://localhost:3001
