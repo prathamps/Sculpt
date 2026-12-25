@@ -49,6 +49,31 @@ describe("createCallerResolver", () => {
 		await expect(resolver.resolve("valid-jwt")).rejects.toBeInstanceOf(AuthorizationServerError)
 	})
 
+	it("turns away a malformed personal or agent token without asking Sculpt about it", async () => {
+		const delegation = delegationThat(async () => "api-token")
+		const resolver = createCallerResolver(verifier, delegation)
+		const malformed = [
+			"sculpt_pat_",
+			"sculpt_pat_short",
+			`sculpt_pat_${"a".repeat(44)}`,
+			`sculpt_pat_${"a".repeat(42)}+`,
+			`sculpt_agt_${"a".repeat(4000)}`,
+		]
+
+		for (const token of malformed) expect(await resolver.resolve(token)).toBeNull()
+
+		expect(delegation.introspectPersonalToken).not.toHaveBeenCalled()
+	})
+
+	it("asks Sculpt about a personal token that has the shape Sculpt issues", async () => {
+		const delegation = delegationThat(async () => "api-token")
+		const token = `sculpt_pat_${"aZ0_-".repeat(8)}abc`
+
+		await createCallerResolver(verifier, delegation).resolve(token)
+
+		expect(delegation.introspectPersonalToken).toHaveBeenCalledWith(token)
+	})
+
 	it("forgets the cached API token when Sculpt starts refusing it", async () => {
 		const delegation = delegationThat(async () => "api-token")
 		const caller = await createCallerResolver(verifier, delegation).resolve("valid-jwt")

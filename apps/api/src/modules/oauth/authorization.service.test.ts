@@ -9,6 +9,7 @@ vi.mock("./clients.service", () => ({
 
 vi.mock("./grants.service", () => ({
 	findActiveGrant: vi.fn(async () => null),
+	clientHasRecordedConsent: vi.fn(async () => false),
 	coversScopes: (granted: string[], requested: string[]) =>
 		requested.every((scope) => granted.includes(scope)),
 	hostOfRedirect: (uri: string) => new URL(uri).host,
@@ -40,7 +41,7 @@ vi.mock("../../lib/prisma", async () => {
 })
 
 import { beginAuthorization, decideConsent, readAuthorizationRequest } from "./authorization.service"
-import { findActiveGrant } from "./grants.service"
+import { clientHasRecordedConsent, findActiveGrant } from "./grants.service"
 import { describeConsent } from "./authorization.service"
 
 const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
@@ -142,6 +143,27 @@ describe("beginAuthorization", () => {
 	it("rejects resources Sculpt does not serve", async () => {
 		const outcome = await beginAuthorization({ ...baseQuery, resource: "https://evil.example/mcp" })
 		expect(errorOf(outcome.location)).toBe("invalid_target")
+	})
+
+	it("shows the error on Sculpt instead of opening a desktop app nobody has approved yet", async () => {
+		const redirect_uri = "com.example.app:/oauth/callback"
+		clients.set("client-1", { ...(clients.get("client-1") as object), redirectUris: [redirect_uri] })
+
+		const outcome = await beginAuthorization({ ...baseQuery, redirect_uri, response_type: "token" })
+
+		expect(outcome.kind).toBe("fatal")
+		expect(new URL(outcome.location).origin).toBe("http://localhost:3000")
+	})
+
+	it("returns errors to a desktop app's custom scheme once someone has approved that app", async () => {
+		const redirect_uri = "com.example.app:/oauth/callback"
+		clients.set("client-1", { ...(clients.get("client-1") as object), redirectUris: [redirect_uri] })
+		vi.mocked(clientHasRecordedConsent).mockResolvedValueOnce(true)
+
+		const outcome = await beginAuthorization({ ...baseQuery, redirect_uri, response_type: "token" })
+
+		expect(outcome.kind).toBe("redirect_error")
+		expect(new URL(outcome.location).protocol).toBe("com.example.app:")
 	})
 
 	it("returns the state with every redirected error", async () => {

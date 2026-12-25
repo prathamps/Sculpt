@@ -31,6 +31,7 @@ passport.use(
 			if (jwt_payload?.typ !== "user") return done(null, false)
 			if (typeof jwt_payload?.ver !== "number") return done(null, false)
 			if (typeof jwt_payload?.jti !== "string") return done(null, false)
+			if (typeof jwt_payload?.sst !== "number") return done(null, false)
 			const user = await userForSession(jwt_payload)
 			if (!user) return done(null, false)
 			req.sessionClaims = jwt_payload as SessionClaims

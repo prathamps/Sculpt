@@ -6,6 +6,7 @@ import { Scope } from "../oauth/scopes"
 export const AGENT_RUN_TOKEN_PREFIX = "sculpt_agt_"
 export const AGENT_RUN_SCOPES: Scope[] = ["sculpt:read", "sculpt:feedback"]
 export const DEFAULT_RUN_TOKEN_TTL_MS = 30 * 60000
+export const MAX_RUN_TOKEN_LIFETIME_MS = 45 * 60000
 const VERIFIED_TOKEN_CACHE_MS = 5000
 
 export interface VerifiedAgentRunToken {
@@ -28,8 +29,37 @@ export const newAgentRunToken = (ttlMs = DEFAULT_RUN_TOKEN_TTL_MS) => {
 	return { token, tokenHash: hashSecret(token), expiresAt: new Date(Date.now() + ttlMs) }
 }
 
-export const extendAgentRunToken = async (runId: string, ttlMs = DEFAULT_RUN_TOKEN_TTL_MS): Promise<Date | null> => {
-	const expiresAt = new Date(Date.now() + ttlMs)
+const operatorStillOwnsProject = (run: {
+	runtime: string
+	agent: { createdById: string | null; project: { members: { userId: string }[] } }
+}): boolean =>
+	run.runtime !== "LOCAL" ||
+	run.agent.project.members.some((owner) => owner.userId === run.agent.createdById)
+
+export const extendAgentRunToken = async (
+	runId: string,
+	ttlMs = DEFAULT_RUN_TOKEN_TTL_MS,
+	now = Date.now()
+): Promise<Date | null> => {
+	const run = await prisma.agentRun.findFirst({
+		where: { id: runId, status: "RUNNING", tokenHash: { not: null } },
+		select: {
+			startedAt: true,
+			runtime: true,
+			agent: {
+				select: {
+					createdById: true,
+					project: { select: { members: { where: { role: "OWNER" }, select: { userId: true } } } },
+				},
+			},
+		},
+	})
+	if (!run || !operatorStillOwnsProject(run)) return null
+
+	const hardStop = (run.startedAt?.getTime() ?? now) + MAX_RUN_TOKEN_LIFETIME_MS
+	const expiresAt = new Date(Math.min(now + ttlMs, hardStop))
+	if (expiresAt.getTime() <= now) return null
+
 	const { count } = await prisma.agentRun.updateMany({
 		where: { id: runId, status: "RUNNING", tokenHash: { not: null } },
 		data: { tokenExpiresAt: expiresAt },

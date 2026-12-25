@@ -8,6 +8,7 @@ vi.mock("../../lib/prisma", () => ({
 			update: vi.fn(),
 			create: vi.fn(),
 		},
+		mfaRecoveryCode: { deleteMany: vi.fn() },
 	},
 }))
 
@@ -105,6 +106,31 @@ describe("findOrCreateOAuthUser", () => {
 		expect(vi.mocked(recordAudit)).toHaveBeenCalledWith(
 			expect.objectContaining({ action: "user.oauth_linked" })
 		)
+	})
+
+	it("revokes the password, two-factor setup, sessions and tokens of an unverified account when its email owner links it", async () => {
+		mocked.user.findFirst.mockResolvedValue(null)
+		mocked.user.findUnique.mockResolvedValue({
+			id: "squatted",
+			providerId: null,
+			avatarUrl: null,
+		} as never)
+		mocked.user.update.mockResolvedValue({ id: "squatted" } as never)
+
+		await findOrCreateOAuthUser(googleIdentity)
+
+		expect(mocked.user.update).toHaveBeenCalledWith(
+			expect.objectContaining({
+				data: expect.objectContaining({
+					password: null,
+					totpSecret: null,
+					totpEnabledAt: null,
+					tokenVersion: { increment: 1 },
+				}),
+			})
+		)
+		expect(mocked.mfaRecoveryCode.deleteMany).toHaveBeenCalledWith({ where: { userId: "squatted" } })
+		expect(vi.mocked(endDelegatedAccess)).toHaveBeenCalledWith("squatted", "signed_out_everywhere")
 	})
 
 	it("creates a fresh account when no user owns the email", async () => {

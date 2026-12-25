@@ -130,6 +130,14 @@ describe("sign-in rate limit scoping", () => {
 
 		expect(
 			signInAttemptKey({ ip: "10.0.0.1", body: { code: "123456" }, cookies: {}, user: { id: "u1" } } as never)
-		).toBe("10.0.0.1|u1")
+		).toBe("10.0.0.1|user:u1")
+	})
+
+	it("ignores an email in the body once someone is signed in, so it cannot open a fresh budget", async () => {
+		const { signInAttemptKey } = await import("./rate-limit.middleware")
+		const request = (email: string) =>
+			({ ip: "10.0.0.1", body: { code: "123456", email }, cookies: {}, user: { id: "u1" } }) as never
+
+		expect(signInAttemptKey(request("a@example.com"))).toBe(signInAttemptKey(request("b@example.com")))
 	})
 })

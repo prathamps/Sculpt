@@ -49,6 +49,18 @@ export const projectIdFromAgentRunParam =
 	(req) =>
 		getAgentRunProjectId(req.params[param])
 
+export const humansOnly: RequestHandler = (req, res, next) => {
+	const user = req.user as AuthenticatedUser | undefined
+	if (req.auth?.method === "agent_run" || (user && user.kind !== "HUMAN")) {
+		res.status(403).json({
+			code: "human_required",
+			message: "Agents can comment and propose edits, but this decision belongs to a person.",
+		})
+		return
+	}
+	next()
+}
+
 export interface AuthorizedScope {
 	userId: string
 	projectId: string

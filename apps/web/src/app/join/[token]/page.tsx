@@ -1,59 +1,85 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useCallback, useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { useAuth } from "@/context/AuthContext"
+import { Button } from "@/components/ui/button"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card"
 import { Loader2 } from "lucide-react"
-
-const URI = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
+import { api } from "@/lib/api"
+import { describeError } from "@/lib/errors"
 
 export default function JoinPage() {
+	const { token } = useParams<{ token: string }>()
 	const router = useRouter()
-	const params = useParams()
 	const { isAuthenticated, loading } = useAuth()
-	const [message, setMessage] = useState("Processing your invitation...")
-	const token = params.token as string
+	const [error, setError] = useState<string | null>(null)
+	const [isJoining, setIsJoining] = useState(false)
+
 	useEffect(() => {
-		if (loading) {
-			return
-		}
-		if (!isAuthenticated) {
-			router.push(`/login?redirect=/join/${token}`)
-			return
-		}
+		if (loading || isAuthenticated) return
+		router.replace(`/login?next=${encodeURIComponent(`/join/${token}`)}`)
+	}, [loading, isAuthenticated, router, token])
 
-		const joinProject = async () => {
-			if (!token) {
-				setMessage("Invalid link.")
-				return
-			}
-			try {
-				const res = await fetch(`${URI}/api/share/${token}`, {
-					method: "POST",
-					credentials: "include",
-				})
-
-				if (res.ok) {
-					setMessage("Successfully joined project! Redirecting...")
-					router.push("/dashboard")
-				} else {
-					const data = await res.json()
-					setMessage(data.message || "Failed to join project.")
-				}
-			} catch {
-				setMessage("An unexpected error occurred.")
-			}
+	const join = useCallback(async () => {
+		setIsJoining(true)
+		setError(null)
+		try {
+			await api.post(`/api/share/${token}`)
+			router.replace("/dashboard")
+		} catch (caught) {
+			setError(describeError(caught, "This link could not be used to join the project."))
+			setIsJoining(false)
 		}
+	}, [token, router])
 
-		joinProject()
-	}, [token, isAuthenticated, loading, router])
+	if (loading || !isAuthenticated) {
+		return (
+			<main className="flex min-h-screen items-center justify-center bg-background p-4">
+				<Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden="true" />
+				<span className="sr-only" role="status">
+					Checking your sign-in…
+				</span>
+			</main>
+		)
+	}
 
 	return (
-		<div className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-background px-4 text-center text-foreground">
-			<Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden="true" />
-			<p className="text-sm text-muted-foreground" role="status" aria-live="polite">
-				{message}
-			</p>
-		</div>
+		<main className="flex min-h-screen items-center justify-center bg-background p-4">
+			<Card className="w-full max-w-md">
+				<CardHeader>
+					<CardTitle>Join this project?</CardTitle>
+					<CardDescription>
+						Someone shared a project with you. If you join, its members will see
+						your name and email address.
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="flex flex-col gap-3">
+					{error && (
+						<p className="text-sm text-destructive" role="alert">
+							{error}
+						</p>
+					)}
+					<div className="flex gap-2">
+						<Button onClick={join} disabled={isJoining}>
+							{isJoining && (
+								<Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+							)}
+							Join project
+						</Button>
+						<Button variant="outline" asChild>
+							<Link href="/dashboard">Not now</Link>
+						</Button>
+					</div>
+				</CardContent>
+			</Card>
+		</main>
 	)
 }

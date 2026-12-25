@@ -44,7 +44,10 @@ export const secondFactorSchema = z
 		"Enter a code from your authenticator app or a recovery code."
 	)
 
-export const enableMfaSchema = z.object({ code: totpCode })
+export const enableMfaSchema = z.object({
+	code: totpCode,
+	password: z.string().min(1).max(200).optional(),
+})
 
 export const disableMfaSchema = z
 	.object({

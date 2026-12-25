@@ -34,7 +34,7 @@ const onRun = (minimum: "VIEWER" | "MEMBER") => requireProjectRole(minimum, proj
 
 agentRunRouter.use(authenticateJWT)
 agentRunRouter.use(writeRateLimit())
-agentRunRouter.post("/claim", requireScope("sculpt:feedback"), validateBody(claimRunSchema), agentsController.claimLocalRun)
+agentRunRouter.post("/claim", requireScope("sculpt:read"), requireScope("sculpt:feedback"), validateBody(claimRunSchema), agentsController.claimLocalRun)
 agentRunRouter.get("/:runId", onRun("VIEWER"), agentsController.getRun)
 agentRunRouter.post("/:runId/cancel", onRun("MEMBER"), agentsController.cancelRun)
 agentRunRouter.post("/:runId/heartbeat", requireScope("sculpt:feedback"), agentsController.heartbeat)

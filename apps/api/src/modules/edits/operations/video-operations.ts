@@ -5,6 +5,18 @@ const MIN_SPEED = 0.25
 const MAX_SPEED = 4
 const ATEMPO_MIN = 0.5
 const ATEMPO_MAX = 2
+const SPEED_ROUNDING_TOLERANCE = 1e-9
+
+export const SPEED_OPERATION_ID = "video.speed"
+export const MAX_COMBINED_SLOWDOWN = 1 / MIN_SPEED
+
+export const combinedSlowdownOf = (steps: { op: string; params: Record<string, unknown> }[]): number =>
+	steps
+		.filter((step) => step.op === SPEED_OPERATION_ID)
+		.reduce((slowdown, step) => slowdown / Number(step.params.factor), 1)
+
+export const slowsDownTooMuch = (steps: { op: string; params: Record<string, unknown> }[]): boolean =>
+	combinedSlowdownOf(steps) > MAX_COMBINED_SLOWDOWN + SPEED_ROUNDING_TOLERANCE
 
 const seconds = z.number().min(0).max(24 * 3600)
 
@@ -70,7 +82,7 @@ export const cut = defineVideoOperation({
 })
 
 export const speed = defineVideoOperation({
-	id: "video.speed",
+	id: SPEED_OPERATION_ID,
 	title: "Change speed",
 	summary: "Plays the video faster or slower; audio keeps its pitch.",
 	params: z.object({

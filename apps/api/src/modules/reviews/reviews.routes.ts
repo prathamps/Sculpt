@@ -2,6 +2,7 @@ import { Router } from "express"
 import * as reviewsController from "./reviews.controller"
 import * as revisionCheckController from "./revision-check.controller"
 import {
+	humansOnly,
 	projectIdFromParam,
 	projectIdFromVersionParam,
 	requireProjectRole,
@@ -26,12 +27,14 @@ versionReviewRouter.get(
 versionReviewRouter.post(
 	"/versions/:versionId/reviews",
 	onVersion("MEMBER"),
+	humansOnly,
 	validateBody(recordDecisionSchema),
 	reviewsController.recordDecision
 )
 versionReviewRouter.delete(
 	"/versions/:versionId/reviews",
 	onVersion("MEMBER"),
+	humansOnly,
 	reviewsController.withdrawDecision
 )
 versionReviewRouter.patch(
@@ -49,12 +52,14 @@ versionReviewRouter.get(
 versionReviewRouter.put(
 	"/versions/:versionId/revision-check/:commentId",
 	onVersion("MEMBER"),
+	humansOnly,
 	validateBody(revisionCheckSchema),
 	revisionCheckController.checkRevisionItem
 )
 versionReviewRouter.delete(
 	"/versions/:versionId/revision-check/:commentId",
 	onVersion("MEMBER"),
+	humansOnly,
 	revisionCheckController.uncheckRevisionItem
 )
 

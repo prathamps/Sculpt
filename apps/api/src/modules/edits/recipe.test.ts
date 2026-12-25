@@ -3,7 +3,26 @@ import { MAX_RECIPE_STEPS, describeRecipe, normalizeRecipe } from "./recipe"
 import { operationCatalog } from "./operations"
 import { atempoChain } from "./operations/video-operations"
 import { linearFromHex, quaternionFromEuler } from "./operations/model-operations"
-import { planVideoEdit } from "./render/video-renderer"
+import { assertRenderableLength, longestOutputSecondsFor, planVideoEdit } from "./render/video-renderer"
+import { UnrenderableSourceError } from "./render/rendered-file"
+
+describe("edited video length", () => {
+	it("may grow to four times the source, and to four hours at most", () => {
+		expect(longestOutputSecondsFor(60)).toBe(240)
+		expect(longestOutputSecondsFor(2 * 3600)).toBe(4 * 3600)
+	})
+
+	it("never has to be shorter than a long source", () => {
+		expect(longestOutputSecondsFor(6 * 3600)).toBe(6 * 3600)
+	})
+
+	it("refuses a plan that outgrows the cap or leaves nothing", () => {
+		expect(() => assertRenderableLength({ duration: 240 }, 60)).not.toThrow()
+		expect(() => assertRenderableLength({ duration: 241 }, 60)).toThrow(UnrenderableSourceError)
+		expect(() => assertRenderableLength({ duration: 60 * 4 ** 12 }, 60)).toThrow(/too long/)
+		expect(() => assertRenderableLength({ duration: 0 }, 60)).toThrow(/leave nothing/)
+	})
+})
 
 describe("recipes", () => {
 	it("fill in defaults so a stored recipe replays exactly", () => {
@@ -30,6 +49,17 @@ describe("recipes", () => {
 				"IMAGE"
 			)
 		).toThrow(/Step 2 \(image.crop\).*inside the frame/)
+	})
+
+	it("refuse speed steps that together slow a video more than four times", () => {
+		const slow = { op: "video.speed", params: { factor: 0.25 } }
+		const fast = { op: "video.speed", params: { factor: 4 } }
+
+		expect(() => normalizeRecipe(Array.from({ length: MAX_RECIPE_STEPS }, () => slow), "VIDEO")).toThrow(/at most 4 times/)
+		expect(() => normalizeRecipe([slow, { op: "video.speed", params: { factor: 0.9 } }], "VIDEO")).toThrow(/at most 4 times/)
+		expect(normalizeRecipe([slow], "VIDEO")).toHaveLength(1)
+		expect(normalizeRecipe([slow, fast, slow], "VIDEO")).toHaveLength(3)
+		expect(normalizeRecipe([{ op: "video.speed", params: { factor: 0.4 } }, { op: "video.speed", params: { factor: 0.625 } }], "VIDEO")).toHaveLength(2)
 	})
 
 	it("cap the number of steps", () => {

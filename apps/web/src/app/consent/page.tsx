@@ -36,6 +36,8 @@ import {
 const AUTHORIZATION_ERRORS: Record<string, string> = {
 	missing_client: "The app did not say who it is, so Sculpt cannot connect it.",
 	unknown_client: "Sculpt does not recognise this app, or an administrator has turned it off.",
+	invalid_request:
+		"The app sent a sign-in request Sculpt could not accept. Start again from the app; if it keeps happening, tell the app's developer.",
 	redirect_uri_mismatch:
 		"The app asked Sculpt to send you somewhere it never registered. Sculpt stopped to keep your account safe.",
 }

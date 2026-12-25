@@ -114,7 +114,8 @@ Rules worth knowing:
 
 - PKCE with S256 is mandatory; `plain` is refused.
 - Redirect URIs must be https, loopback http (any port, per RFC 8252), or a
-  private-use scheme; `javascript:`, `data:`, fragments and embedded credentials
+  private-use scheme in reverse-DNS form such as `com.example.app:` (plus
+  `cursor:`); `javascript:`, `data:`, fragments and embedded credentials
   are refused. A request with an unregistered redirect URI never redirects — it
   stops on a Sculpt error page.
 - The authorization response carries `iss` (RFC 9207).
@@ -243,6 +244,7 @@ never with credentials, so a page cannot ride on someone's session cookie.
 | `OAUTH_ACCESS_TOKEN_TTL_MINUTES`, `OAUTH_REFRESH_TOKEN_TTL_DAYS`, `OAUTH_KEY_ROTATION_DAYS` | api | lifetimes |
 | `MCP_MAX_UPLOAD_MB`, `MCP_MAX_IMAGE_MB` | mcp | size limits for uploads and images returned to models |
 | `MCP_ALLOWED_ORIGINS` | mcp | extra web origins allowed to call `/mcp` from a browser (`*` turns the check off) |
+| `MCP_RATE_LIMIT_PER_MINUTE` | mcp | requests one IP address may send to `/mcp` each minute, counted before sign-in (default 600); set `TRUST_PROXY` behind a reverse proxy |
 
 Outside production every value has a matching default, so `npm run dev` in
 `apps/api`, `apps/web` and `apps/mcp` gives a working setup with no

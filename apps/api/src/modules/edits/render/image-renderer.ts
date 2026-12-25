@@ -11,6 +11,7 @@ import { throwIfInterrupted } from "../../../jobs/job-handler"
 const MAX_INPUT_PIXELS = MAX_IMAGE_SIDE * MAX_IMAGE_SIDE
 const JPEG_QUALITY = 92
 const WEBP_QUALITY = 92
+const EDITABLE_SOURCE_FORMATS = new Set(["jpeg", "png", "webp", "gif", "tiff", "heif", "avif"])
 
 type OutputFormat = "jpeg" | "png" | "webp"
 
@@ -44,6 +45,14 @@ export const assertWithinImageLimits = (metadata: { width?: number; height?: num
 	}
 }
 
+export const assertEditableImageFormat = (format: string | undefined): void => {
+	if (!format || !EDITABLE_SOURCE_FORMATS.has(format)) {
+		throw new UnrenderableSourceError(
+			"Only JPEG, PNG, WebP, GIF, TIFF, HEIC and AVIF images can be edited here"
+		)
+	}
+}
+
 const decode = async (sourcePath: string) => {
 	let metadata: Metadata
 	try {
@@ -51,6 +60,7 @@ const decode = async (sourcePath: string) => {
 	} catch (error) {
 		throw new UnrenderableSourceError(`The image could not be decoded: ${error instanceof Error ? error.message : String(error)}`)
 	}
+	assertEditableImageFormat(metadata.format)
 	assertWithinImageLimits(metadata)
 	try {
 		const pixels = await sharp(sourcePath, { limitInputPixels: MAX_INPUT_PIXELS })

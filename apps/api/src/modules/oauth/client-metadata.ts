@@ -31,7 +31,11 @@ const UNSAFE_SCHEMES = new Set([
 	"mailto:",
 	"tel:",
 ])
-const PRIVATE_USE_SCHEME = /^[a-z][a-z0-9+.-]*:$/
+const REVERSE_DNS_SCHEME = /^[a-z][a-z0-9+-]*(\.[a-z0-9+-]+)+:$/
+const KNOWN_APP_SCHEMES = new Set(["cursor:"])
+
+export const isPrivateUseScheme = (scheme: string): boolean =>
+	KNOWN_APP_SCHEMES.has(scheme) || REVERSE_DNS_SCHEME.test(scheme)
 
 const parsedUrl = (value: string): URL | null => {
 	try {
@@ -58,7 +62,9 @@ export const redirectUriProblem = (uri: string): string | null => {
 			? null
 			: "may use http only for localhost, 127.0.0.1 or [::1]"
 	}
-	return PRIVATE_USE_SCHEME.test(scheme) ? null : "uses an unrecognised scheme"
+	return isPrivateUseScheme(scheme)
+		? null
+		: "uses a custom scheme that is not in reverse-DNS form, such as com.example.app"
 }
 
 const sameExceptPort = (left: URL, right: URL): boolean =>

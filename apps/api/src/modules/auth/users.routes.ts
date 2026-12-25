@@ -70,6 +70,7 @@ router.patch(
 router.post(
 	"/me/password",
 	sessionOnly,
+	loginRateLimit(),
 	validateBody(changePasswordSchema),
 	changePassword
 )
@@ -103,7 +104,13 @@ router.post(
 	validateBody(disableMfaSchema),
 	disableMfaHandler
 )
-router.delete("/me", sessionOnly, validateBody(deleteAccountSchema), deleteMyAccount)
+router.delete(
+	"/me",
+	sessionOnly,
+	loginRateLimit(),
+	validateBody(deleteAccountSchema),
+	deleteMyAccount
+)
 
 router.get("/me/connections", sessionOnly, listConnections)
 router.delete("/me/connections/:grantId", sessionOnly, revokeConnection)
@@ -111,6 +118,7 @@ router.get("/me/tokens", sessionOnly, listTokens)
 router.post(
 	"/me/tokens",
 	sessionOnly,
+	loginRateLimit(),
 	validateBody(createPersonalTokenSchema),
 	createToken
 )

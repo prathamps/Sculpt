@@ -137,19 +137,24 @@ export const revalidateSocketAccess = async (
 	return true
 }
 
-export const revalidateConnections = async (): Promise<void> => {
-	await forEachConcurrently(
-		Array.from(io.sockets.sockets.values()),
-		REVALIDATION_CONCURRENCY,
-		async (socket) => {
-			await revalidateSocketAccess(socket).catch((error) =>
-				logger.error("Socket revalidation failed", error, {
-					socketId: socket.id,
-				})
-			)
-		}
+const revalidateEach = (sockets: Socket[]): Promise<void> =>
+	forEachConcurrently(sockets, REVALIDATION_CONCURRENCY, async (socket) => {
+		await revalidateSocketAccess(socket).catch((error) =>
+			logger.error("Socket revalidation failed", error, {
+				socketId: socket.id,
+			})
+		)
+	})
+
+export const revalidateConnections = (): Promise<void> =>
+	revalidateEach(Array.from(io.sockets.sockets.values()))
+
+export const revalidateConnectionsOf = (userId: string): Promise<void> =>
+	revalidateEach(
+		Array.from(io.sockets.sockets.values()).filter(
+			(socket) => socketUser(socket)?.id === userId
+		)
 	)
-}
 
 const VIEWER_HEARTBEAT_MS = 45000
 

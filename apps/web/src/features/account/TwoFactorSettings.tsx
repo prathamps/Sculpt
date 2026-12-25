@@ -167,13 +167,13 @@ export function TwoFactorSettings() {
 		return run(async () => {
 			const result = await api.post<{ recoveryCodes: string[] }>(
 				"/api/users/me/mfa/enable",
-				{ code: code.trim() }
+				{ code: code.trim(), ...(password ? { password } : {}) }
 			)
 			setRecoveryCodes(result.recoveryCodes)
 			reset()
 			toast.success("Two-factor authentication is on. Other devices were signed out.")
 			await loadStatus()
-		}, "That code did not match.")
+		}, "Could not turn on two-factor authentication.")
 	}
 
 	const regenerate = (event: React.FormEvent) => {
@@ -281,6 +281,20 @@ export function TwoFactorSettings() {
 											{groupedSecret(enrollment.secret)}
 										</code>
 									</div>
+								</div>
+								<div className="space-y-2">
+									<Label htmlFor="enroll-password">Current password</Label>
+									<Input
+										id="enroll-password"
+										type="password"
+										autoComplete="current-password"
+										value={password}
+										onChange={(event) => setPassword(event.target.value)}
+										className="max-w-xs"
+									/>
+									<p className="text-xs text-muted-foreground">
+										Leave blank if you sign in with Google or GitHub.
+									</p>
 								</div>
 								<CodeField id="enroll-code" label="Code from your app" value={code} onChange={setCode} />
 								<div className="flex gap-2">

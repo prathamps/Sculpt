@@ -1,4 +1,4 @@
-import { isProduction } from "../../lib/config"
+import { allowsDevelopmentDefaults, isProduction } from "../../lib/config"
 
 const DEFAULT_API_URL = "http://localhost:3001"
 const DEFAULT_FRONTEND_URL = "http://localhost:3000"
@@ -53,7 +53,7 @@ export const mcpResource = (): string | null => {
 export const mcpServiceClientSecret = (): string | null => {
 	const configured = process.env.MCP_CLIENT_SECRET?.trim()
 	if (configured) return configured
-	return isProduction() ? null : DEVELOPMENT_MCP_CLIENT_SECRET
+	return allowsDevelopmentDefaults() ? DEVELOPMENT_MCP_CLIENT_SECRET : null
 }
 
 export const mcpServiceSecretProblem = (): string | null => {

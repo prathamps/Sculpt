@@ -37,12 +37,17 @@ const distinctiveWordsOf = (name: string): string[] =>
 		.split(/[^a-z0-9]+/)
 		.filter((word) => word.length >= MIN_NAME_WORD_LENGTH && !GENERIC_NAME_WORDS.has(word))
 
-const hostLabelsOf = (host: string): string[] =>
-	host.toLowerCase().replace(/:\d+$/, "").split(".").slice(0, -1)
+const REGISTRABLE_DOMAIN_LABELS = 2
+
+const registrableNameOf = (host: string): string | null => {
+	const labels = host.toLowerCase().replace(/:\d+$/, "").split(".")
+	if (labels.length < REGISTRABLE_DOMAIN_LABELS) return null
+	return labels[labels.length - REGISTRABLE_DOMAIN_LABELS] ?? null
+}
 
 export const nameMatchesHost = (name: string, host: string): boolean => {
-	const labels = hostLabelsOf(host)
-	return distinctiveWordsOf(name).some((word) => labels.some((label) => label.includes(word)))
+	const registrableName = registrableNameOf(host)
+	return !!registrableName && distinctiveWordsOf(name).includes(registrableName)
 }
 
 export const describeClientIdentity = (

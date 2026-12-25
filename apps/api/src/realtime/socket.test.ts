@@ -44,7 +44,12 @@ import {
 import { markOnline } from "../lib/presence"
 import { logger } from "../lib/logger"
 import { resolveSocketUser } from "./socketAuth"
-import { registerHandlers, revalidateSocketAccess } from "./socket"
+import {
+	io,
+	registerHandlers,
+	revalidateConnectionsOf,
+	revalidateSocketAccess,
+} from "./socket"
 
 const mockedAccess = vi.mocked({ canViewVersion, isProjectMember })
 const mockedMarkOnline = vi.mocked(markOnline)
@@ -277,6 +282,27 @@ describe("revalidateSocketAccess", () => {
 		await revalidateSocketAccess(fake.socket)
 
 		expect(fake.socket.leave).toHaveBeenCalledWith("assetVersion:v1:internal")
+	})
+
+	it("re-checks only the sockets of the person whose access just changed", async () => {
+		mockedAccess.isProjectMember.mockResolvedValue(true)
+		const removed = fakeSocket(member)
+		const bystander = fakeSocket({ ...member, id: "u2" })
+		await removed.fire("joinProject", "p1")
+		await bystander.fire("joinProject", "p1")
+		io.sockets.sockets.set("removed", removed.socket)
+		io.sockets.sockets.set("bystander", bystander.socket)
+		mockedResolve.mockResolvedValue(member)
+		mockedAccess.isProjectMember.mockResolvedValue(false)
+
+		try {
+			await revalidateConnectionsOf("u1")
+		} finally {
+			io.sockets.sockets.clear()
+		}
+
+		expect(removed.socket.leave).toHaveBeenCalledWith("project:p1")
+		expect(bystander.socket.leave).not.toHaveBeenCalled()
 	})
 
 	it("keeps a still-authorized socket connected", async () => {

@@ -209,10 +209,11 @@ export const toggleLike = async (
 	res: Response
 ): Promise<void> => {
 	try {
-		const { userId } = authorizedScope(res)
+		const { userId, role } = authorizedScope(res)
 		const result = await commentsService.toggleLike(
 			req.params.commentId,
-			userId
+			userId,
+			role
 		)
 		res.status(200).json(result)
 	} catch (error) {

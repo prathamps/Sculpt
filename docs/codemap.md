@@ -18,7 +18,7 @@ Admin panel API: separate admin sessions, user and project management, platform 
 AI agents as project members. People mention `@handle` in a comment and the agent looks, replies and proposes edits; it can never accept, upload or delete.
 
 - `agent-mentions.ts` — MentioningComment, dispatchAgentMentions, listenForAgentMentions
-- `agent-run-tokens.ts` — AGENT_RUN_TOKEN_PREFIX, AGENT_RUN_SCOPES, DEFAULT_RUN_TOKEN_TTL_MS, VerifiedAgentRunToken, clearAgentRunTokenCache, isAgentRunToken, newAgentRunToken, extendAgentRunToken, +2 more
+- `agent-run-tokens.ts` — AGENT_RUN_TOKEN_PREFIX, AGENT_RUN_SCOPES, DEFAULT_RUN_TOKEN_TTL_MS, MAX_RUN_TOKEN_LIFETIME_MS, VerifiedAgentRunToken, clearAgentRunTokenCache, isAgentRunToken, newAgentRunToken, +3 more
 - `agent-run.job.ts` — describeAgentFailure, publicGiveUpReason, agentRunJob
 - `agent-run.maintenance.ts` — UNCLAIMED_LOCAL_RUN_MS, expireUnclaimedLocalRuns, failSilentLocalRuns, startAgentRunMaintenance
 - `agent-runs.service.ts` — AGENT_RUN_JOB, RUN_INCLUDE, RUN_OMIT, AgentRunRecord, AgentRunView, RunRequest, runsStartedToday, requestRun, +9 more
@@ -29,7 +29,7 @@ AI agents as project members. People mention `@handle` in a comment and the agen
 - `agents.service.ts` — AGENT_EMAIL_DOMAIN, AGENT_PROJECT_ROLE, HANDLE_PATTERN, MAX_AGENTS_PER_PROJECT, AgentView, AgentInput, AgentPatch, toAgentView, +7 more
 - `hosted-runner.ts` — DEFAULT_AGENT_MODEL, AGENT_MODELS, MAX_AGENT_TURNS, MAX_OUTPUT_TOKENS_PER_RUN, fallbackOptionsFor, AgentStoppedError, StepLog, HostedRunInput, +4 more
 - `sculpt-client.ts` — SculptRequestError, internalApiUrl, SculptClient, readCapped, createSculptClient
-- 3 test files
+- 4 test files
 
 ### `apps/api/src/modules/audit`
 
@@ -59,7 +59,7 @@ Sign-in and accounts: password and OAuth login, sessions, two-factor, password r
 - `password-reset.service.ts` — requestPasswordReset, completePasswordReset, pruneExpiredPasswordResets
 - `reauthentication.service.ts` — RECENT_SIGN_IN_MS, IdentityProof, ReauthenticationRequiredError, signedInRecently, confirmIdentity
 - `session.maintenance.ts` — startSessionMaintenance
-- `session.service.ts` — userSessionLifetimeMs, ADMIN_SESSION_LIFETIME_MS, absoluteSessionLifetimeMs, sessionLifetimeMs, issueSession, shouldSlideSession, isSessionRevoked, SessionUser, +8 more
+- `session.service.ts` — userSessionLifetimeMs, ADMIN_SESSION_LIFETIME_MS, absoluteSessionLifetimeMs, sessionLifetimeMs, issueSession, shouldSlideSession, isSessionRevoked, SessionUser, +9 more
 - `users.controller.ts` — updateProfile, updateNotificationPreferences, changePassword, exportMyData, deleteMyAccount
 - `users.routes.ts` — router
 - 8 test files
@@ -95,16 +95,16 @@ The quick-edit engine. Edits are recipes of typed operations that render on the 
 - `model-operations.ts` — quaternionFromEuler, linearFromHex, transform, recenter, reducePolygons, materialColour, textureSize, MODEL_OPERATIONS
 - `operation.ts` — EditableMediaType, EDITABLE_MEDIA_TYPES, isEditableMediaType, RasterFrame, ImageOperation, VideoTimeline, VideoFilters, VideoOperation, +12 more
 - `provider-operations.ts` — ProviderDefinition, PROVIDER_PREFIX, providersFrom, providerOperation, PROVIDER_OPERATIONS
-- `video-operations.ts` — atempoChain, trim, cut, speed, volume, mute, cropVideo, rotateVideo, +3 more
+- `video-operations.ts` — SPEED_OPERATION_ID, MAX_COMBINED_SLOWDOWN, combinedSlowdownOf, slowsDownTooMuch, atempoChain, trim, cut, speed, +7 more
 
 #### `apps/api/src/modules/edits/render`
 
-- `image-renderer.ts` — outputFormatFor, assertWithinImageLimits, renderImage, renderImageThumbnail
+- `image-renderer.ts` — outputFormatFor, assertWithinImageLimits, assertEditableImageFormat, renderImage, renderImageThumbnail
 - `index.ts` — renderRecipe, renderThumbnail, UnrenderableSourceError
 - `model-renderer.ts` — MAX_MODEL_VERTICES, glbJsonOf, externalReferencesOf, declaredVertexCountOf, vertexCountOf, renderModel
 - `remote-renderer.ts` — MAX_REMOTE_BYTES, signatureFor, renderRemote
 - `rendered-file.ts` — RenderedFile, UnrenderableSourceError
-- `video-renderer.ts` — VideoPlan, planVideoEdit, ffmpegArgsFor, renderVideo, renderVideoThumbnail
+- `video-renderer.ts` — VideoPlan, planVideoEdit, longestOutputSecondsFor, assertRenderableLength, ffmpegArgsFor, renderVideo, renderVideoThumbnail
 - 2 test files
 
 ### `apps/api/src/modules/export`
@@ -180,12 +180,12 @@ OAuth 2.1 authorization server for AI clients, token exchange for the MCP servic
 - `authorization.service.ts` — AuthorizationRequest, AuthorizationOutcome, redirectWithParameters, requestedScopes, readAuthorizationRequest, beginAuthorization, describeResource, rememberedScopesFor, +4 more
 - `bearer.ts` — BearerIdentity, forgetDelegatedUser, clearDelegatedUsers, hasAuthorizationHeader, bearerTokenOf, authenticateBearerToken, protectedResourceMetadataUrl, bearerChallenge
 - `client-identity.ts` — ClientIdentity, redirectRunsLocally, identityHostOf, nameMatchesHost, describeClientIdentity
-- `client-metadata.ts` — AUTHORIZATION_CODE_GRANT, REFRESH_TOKEN_GRANT, TOKEN_EXCHANGE_GRANT, REGISTRABLE_GRANT_TYPES, REGISTRABLE_AUTH_METHODS, PUBLIC_CLIENT_AUTH_METHOD, isLoopbackHttpUrl, redirectUriProblem, +5 more
-- `clients.service.ts` — ResolvedClient, mcpServiceClient, isMetadataDocumentClientId, parseMetadataDocument, findClient, isConfidential, registerDynamicClient, presentedClientCredentials, +7 more
+- `client-metadata.ts` — AUTHORIZATION_CODE_GRANT, REFRESH_TOKEN_GRANT, TOKEN_EXCHANGE_GRANT, REGISTRABLE_GRANT_TYPES, REGISTRABLE_AUTH_METHODS, PUBLIC_CLIENT_AUTH_METHOD, isPrivateUseScheme, isLoopbackHttpUrl, +6 more
+- `clients.service.ts` — ResolvedClient, mcpServiceClient, isMetadataDocumentClientId, parseMetadataDocument, forgetFailedMetadataFetches, findClient, isConfidential, registerDynamicClient, +8 more
 - `connections.controller.ts` — listConnections, revokeConnection, listTokens, createToken, revokeToken
 - `consent.controller.ts` — getConsentDetails, submitConsent, getIntegrationInfo
 - `credential-changes.ts` — CredentialChange, endsPersonalAccessTokens, endDelegatedAccess
-- `grants.service.ts` — LiveGrant, forgetLiveGrant, forgetLiveGrantsWhere, clearGrantCaches, liveGrant, noteGrantUsed, GrantRequest, findActiveGrant, +8 more
+- `grants.service.ts` — LiveGrant, forgetLiveGrant, forgetLiveGrantsWhere, clearGrantCaches, liveGrant, noteGrantUsed, GrantRequest, findActiveGrant, +9 more
 - `metadata.ts` — OAUTH_PATHS, authorizationServerMetadata, apiProtectedResourceMetadata
 - `oauth-errors.ts` — OAuthErrorCode, OAuthError, invalidClient, preventCaching, respondWithOAuthError
 - `oauth.config.ts` — MCP_SERVICE_CLIENT_ID, oauthIssuer, frontendOrigin, apiResource, mcpResource, mcpServiceClientSecret, mcpServiceSecretProblem, dynamicRegistrationEnabled, +10 more
@@ -199,7 +199,7 @@ OAuth 2.1 authorization server for AI clients, token exchange for the MCP servic
 - `secrets.ts` — generateSecret, hashSecret, secretMatchesHash, secretsEqual
 - `signing-keys.service.ts` — SIGNING_ALGORITHM, SigningKey, PublishedJwk, jwkThumbprint, forgetSigningKeys, isDueForRotation, rotateSigningKey, activeSigningKey, +4 more
 - `tokens.service.ts` — ACCESS_TOKEN_TYPE_URN, TokenResponse, handleTokenRequest, revokeToken, introspectToken
-- 10 test files
+- 11 test files
 
 ### `apps/api/src/modules/projects`
 
@@ -254,7 +254,7 @@ Durable background jobs in Postgres. `job-queue.ts` claims work with `FOR UPDATE
 Express middleware: authentication, role authorization declared per route, scopes for token callers, CSRF, rate limits, uploads and legacy path aliases (`/api/images` → `/api/assets`).
 
 - `auth.middleware.ts` — GRANTED_SCOPES_HEADER, authenticateJWT, authenticateAdmin, adminOnly
-- `authorize.middleware.ts` — ProjectIdResolver, projectIdFromParam, projectIdFromAssetParam, projectIdFromVersionParam, projectIdFromCommentParam, projectIdFromProposalParam, projectIdFromAgentRunParam, AuthorizedScope, +2 more
+- `authorize.middleware.ts` — ProjectIdResolver, projectIdFromParam, projectIdFromAssetParam, projectIdFromVersionParam, projectIdFromCommentParam, projectIdFromProposalParam, projectIdFromAgentRunParam, humansOnly, +3 more
 - `csrf.middleware.ts` — rejectCrossSiteMutations
 - `file-signature.ts` — hasDeclaredMimeSignature, matchesDeclaredMime, fileMatchesDeclaredMime
 - `legacy-paths.middleware.ts` — LEGACY_PATH_ALIASES, currentPathFor, rewriteLegacyPaths
@@ -280,7 +280,7 @@ The storage port (`store`, `remove`, `copyToFile`) with local-disk and S3 adapte
 
 Socket.IO server: version and project rooms, presence, and session revalidation. External workers broadcast through the Redis adapter.
 
-- `socket.ts` — io, SESSION_REVALIDATION_INTERVAL_MS, versionRoom, internalVersionRoom, guardedHandler, revalidateSocketAccess, revalidateConnections, startViewerPresenceHeartbeat, +4 more
+- `socket.ts` — io, SESSION_REVALIDATION_INTERVAL_MS, versionRoom, internalVersionRoom, guardedHandler, revalidateSocketAccess, revalidateConnections, revalidateConnectionsOf, +5 more
 - `socketAuth.ts` — SocketUser, resolveSocketUser, socketAuth
 - `viewerPresence.ts` — ViewerUser, ViewerEntry, addViewer, updateViewer, removeViewer, getViewers, refreshViewerTtls
 - 3 test files
@@ -291,11 +291,11 @@ Cross-cutting helpers: Prisma and Redis clients, configuration checks, errors, r
 
 - `address-policy.ts` — withoutBrackets, isPrivateAddress
 - `concurrency.ts` — forEachConcurrently
-- `config.ts` — isProduction, ConfigurationError, servesOverHttps, usesSecureCookies, insecureHttpAllowed, jwtSecret, startupWarnings, assertStartupConfiguration
+- `config.ts` — isProduction, ConfigurationError, servesOverHttps, usesSecureCookies, insecureHttpAllowed, allowsDevelopmentDefaults, jwtSecret, startupWarnings, +1 more
 - `cookies.ts` — SESSION_COOKIE, ADMIN_SESSION_COOKIE, MFA_CHALLENGE_COOKIE, setSessionCookie, clearSessionCookie
 - `cors.ts` — seeksBearerAccess, isAllowedOrigin
 - `csv.ts` — csvEscape, csvRow
-- `errors.ts` — AppError, NotFoundError, ForbiddenError, ValidationError, ConflictError
+- `errors.ts` — AppError, NotFoundError, ForbiddenError, ValidationError, TooManyAttemptsError, ConflictError
 - `http.ts` — respondWithError
 - `logger.ts` — LogContext, logger
 - `metrics.ts` — metricsRegistry, routeTemplateOf, statusClassOf, recordRequestMetrics
@@ -591,9 +591,10 @@ The file viewer surface shared by every media type: drawing annotations, overlay
 - `config.ts` — ConfigurationError, McpConfig, originIsAllowed, isProductionEnvironment, loadConfig
 - `index.ts`
 - `logger.ts` — logger
+- `rate-limit.ts` — RateLimitDecision, FixedWindowLimiter, FixedWindowOptions, createFixedWindowLimiter
 - `scopes.ts` — SCOPES, Scope, isScope, scopesFrom
 - `stdio.ts`
-- 1 test file
+- 2 test files
 
 ### `apps/mcp/src/server`
 
@@ -623,7 +624,7 @@ MCP tools grouped by domain. Each tool is one REST call with the caller's delega
 
 ### `apps/mcp/src/auth`
 
-- `caller.ts` — PERSONAL_ACCESS_TOKEN_PREFIX, AGENT_RUN_TOKEN_PREFIX, Caller, CallerResolver, createCallerResolver, bearerTokenFrom
+- `caller.ts` — PERSONAL_ACCESS_TOKEN_PREFIX, AGENT_RUN_TOKEN_PREFIX, looksLikeIssuedToken, Caller, CallerResolver, createCallerResolver, bearerTokenFrom
 - `delegation.ts` — TokenRejectedError, AuthorizationServerError, PersonalTokenIntrospection, Delegation, createDelegation
 - `protected-resource.ts` — protectedResourceMetadataPath, protectedResourceMetadataUrl, protectedResourceMetadata, ChallengeParameters, bearerChallenge
 - `token-verifier.ts` — VerifiedAccessToken, AccessTokenVerifier, createAccessTokenVerifier
@@ -646,7 +647,7 @@ MCP tools grouped by domain. Each tool is one REST call with the caller's delega
 
 `sculpt-agent`: polls Sculpt with a personal access token, claims LOCAL agent runs, and runs Claude Code (`claude -p`) against the Sculpt MCP server with the run's own token. People's text goes to Claude Code over stdin, never on the command line.
 
-- `bridge.ts` — HEARTBEAT_INTERVAL_MS, BridgeConfig, Runner, BridgeError, TransientBridgeError, configFromEnv, claimRun, runIsOver, +3 more
-- `claude-run.ts` — MCP_SERVER_NAME, MAX_CLAUDE_TURNS, MAX_RUN_MS, ClaimedRun, ClaudeOutcome, RunControl, mcpConfigFor, promptFor, +5 more
+- `bridge.ts` — HEARTBEAT_INTERVAL_MS, BridgeConfig, Runner, BridgeError, TransientBridgeError, isEncryptedOrLocal, configFromEnv, claimedRunFrom, +5 more
+- `claude-run.ts` — MCP_SERVER_NAME, MAX_CLAUDE_TURNS, MAX_RUN_MS, ClaimedRun, ClaudeOutcome, RunControl, mcpConfigFor, promptFor, +6 more
 - `index.ts`
 - 1 test file

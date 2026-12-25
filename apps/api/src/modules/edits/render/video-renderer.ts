@@ -2,11 +2,14 @@ import path from "path"
 import { randomUUID } from "crypto"
 import { VideoOperation, VideoTimeline, isRemoteOperation } from "../operations/operation"
 import { operationById } from "../operations"
+import { MAX_COMBINED_SLOWDOWN } from "../operations/video-operations"
 import { RecipeStep } from "../recipe"
 import { RenderedFile, UnrenderableSourceError } from "./rendered-file"
 import { capturePosterFrame, probeDuration, probeHasAudio, runFfmpeg } from "../../media/ffmpeg"
 
 const MIN_OUTPUT_SECONDS = 0.05
+const MAX_LENGTHENED_OUTPUT_SECONDS = 4 * 3600
+const DURATION_TOLERANCE_SECONDS = 0.001
 const OUTPUT_CRF = "18"
 const AUDIO_BITRATE = "192k"
 const FIT_WITHIN_4K =
@@ -46,6 +49,23 @@ export const planVideoEdit = (steps: RecipeStep[], source: VideoTimeline): Video
 	}
 }
 
+export const longestOutputSecondsFor = (sourceSeconds: number): number =>
+	Math.max(
+		sourceSeconds,
+		Math.min(sourceSeconds * MAX_COMBINED_SLOWDOWN, MAX_LENGTHENED_OUTPUT_SECONDS)
+	)
+
+export const assertRenderableLength = (plan: Pick<VideoPlan, "duration">, sourceSeconds: number): void => {
+	if (plan.duration < MIN_OUTPUT_SECONDS) {
+		throw new UnrenderableSourceError("These edits leave nothing of the video")
+	}
+	if (plan.duration > longestOutputSecondsFor(sourceSeconds) + DURATION_TOLERANCE_SECONDS) {
+		throw new UnrenderableSourceError(
+			`These edits would make the video too long: at most ${MAX_COMBINED_SLOWDOWN} times its length, and never past ${MAX_LENGTHENED_OUTPUT_SECONDS / 3600} hours when lengthened`
+		)
+	}
+}
+
 export const ffmpegArgsFor = (plan: VideoPlan, sourcePath: string, outputPath: string): string[] => [
 	"-i",
 	sourcePath,
@@ -79,9 +99,7 @@ export const renderVideo = async (
 	const duration = await probeDuration(sourcePath)
 	if (!duration) throw new UnrenderableSourceError("The video's length could not be read")
 	const plan = planVideoEdit(steps, { duration, hasAudio: await probeHasAudio(sourcePath) })
-	if (plan.duration < MIN_OUTPUT_SECONDS) {
-		throw new UnrenderableSourceError("These edits leave nothing of the video")
-	}
+	assertRenderableLength(plan, duration)
 	const outputPath = path.join(outputDir, `edit-${randomUUID()}.mp4`)
 	await runFfmpeg(ffmpegArgsFor(plan, sourcePath, outputPath), signal)
 	return {

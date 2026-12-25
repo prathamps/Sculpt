@@ -72,6 +72,9 @@ const activeGrantWhere = (userId: string, clientId: string, resource: string) =>
 export const findActiveGrant = (userId: string, clientId: string, resource: string) =>
 	prisma.oAuthGrant.findFirst(activeGrantWhere(userId, clientId, resource))
 
+export const clientHasRecordedConsent = async (clientId: string): Promise<boolean> =>
+	(await prisma.oAuthGrant.findFirst({ where: { clientId }, select: { id: true } })) !== null
+
 const grantLockKey = (request: GrantRequest): string =>
 	`oauth_grant:${request.userId}:${request.clientId}:${request.resource}`
 

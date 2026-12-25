@@ -33,7 +33,7 @@ export const createPersonalTokenSchema = z.object({
 		.max(MAX_TOKEN_LIFETIME_DAYS, `Tokens can last at most ${MAX_TOKEN_LIFETIME_DAYS} days`)
 		.default(DEFAULT_TOKEN_LIFETIME_DAYS),
 	password: z.string().min(1).max(MAX_PASSWORD_LENGTH).optional(),
-	code: z.string().trim().regex(/^d{6}$/, "Enter the 6-digit code.").optional(),
+	code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code.").optional(),
 	recoveryCode: z.string().trim().min(1).max(64).optional(),
 })
 

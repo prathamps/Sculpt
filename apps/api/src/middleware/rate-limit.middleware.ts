@@ -106,11 +106,11 @@ const SIGN_IN_ATTEMPTS_PER_ACCOUNT = 10
 const SIGN_IN_ATTEMPTS_PER_NETWORK = 300
 
 const accountOf = (req: Request): string => {
-	const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : ""
-	if (email) return email
+	const signedIn = (req.user as { id?: string } | undefined)?.id
+	if (signedIn) return `user:${signedIn}`
 	const challenged = verifyMfaChallenge(req.cookies?.[MFA_CHALLENGE_COOKIE])?.id
 	if (challenged) return `challenge:${challenged}`
-	return (req.user as { id?: string } | undefined)?.id ?? ""
+	return typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : ""
 }
 
 export const signInAttemptKey = (req: Request): string =>
@@ -184,19 +184,30 @@ export const oauthAuthorizeRateLimit = (): RateLimitRequestHandler =>
 		"Too many authorization attempts. Try again in a minute."
 	)
 
+const OAUTH_TOKEN_REQUESTS_PER_CLIENT = 300
+const OAUTH_TOKEN_REQUESTS_PER_NETWORK = 600
+
 export const oauthTokenRateLimit = (
 	isTrustedCaller: (req: Request) => boolean
-): RateLimitRequestHandler =>
+): RequestHandler[] => [
+	limiter(
+		"rl:oauth-token-network:",
+		MINUTE,
+		OAUTH_TOKEN_REQUESTS_PER_NETWORK,
+		"Too many token requests from your network. Try again in a minute.",
+		{ skip: isTrustedCaller }
+	),
 	limiter(
 		"rl:oauth-token:",
 		MINUTE,
-		300,
+		OAUTH_TOKEN_REQUESTS_PER_CLIENT,
 		"Too many token requests. Try again in a minute.",
 		{
 			keyGenerator: oauthClientKey,
 			skip: isTrustedCaller,
 		}
-	)
+	),
+]
 
 const UPLOAD_CHUNKS_PER_MINUTE = 1500
 

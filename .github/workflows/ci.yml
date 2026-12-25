@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 # CI gates only — releasing stays with Railway (API) and Vercel (web) git
 # integrations. This pipeline blocks merges on lint / typecheck / build / schema
 # validation so broken code never reaches the deploy branches.

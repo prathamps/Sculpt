@@ -182,7 +182,7 @@ REST calls made with the run token. Images are downscaled before they are sent.
 ### Local agents (your Claude subscription)
 
 A LOCAL agent runs on its creator's computer. They start the bridge with a
-personal access token that has the feedback scope:
+personal access token that has the read and feedback scopes:
 
 ```bash
 cd apps/agent-bridge && npm install && npm run build

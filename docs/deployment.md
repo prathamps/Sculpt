@@ -11,6 +11,7 @@ JWT_SECRET=$(openssl rand -hex 32) docker compose -f docker-compose.selfhost.yml
 ```
 
 - Web UI: `http://localhost:3000`, API: `http://localhost:3001`
+- Those ports are published on the host's loopback address only. Put a TLS reverse proxy in front (the `tls` profile does this), or set `BIND_ADDRESS=0.0.0.0` to expose them directly and accept unencrypted traffic
 - Database migrations run automatically when the API container starts
 - Uploads persist in the `sculpt_uploads` volume; the database in `sculpt_pgdata`
 
@@ -47,7 +48,8 @@ Build both apps (`npm run build`) and run `node dist/index.js` (API, after `npx 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL`, `DIRECT_URL` | ✅ | Postgres connection (pooled / direct) |
-| `JWT_SECRET` | ✅ | signing key for auth cookies — use a long random value |
+| `NODE_ENV` | ✅ | set to `production` on every deployment; the Docker images do this, Railway and bare `node dist/index.js` need it set |
+| `JWT_SECRET` | ✅ | signing key for auth cookies — use a long random value. Without it the API starts only when `NODE_ENV` is `development` or `test` and `FRONTEND_URL` is on localhost |
 | `FRONTEND_URL`, `API_URL` | ✅ in prod | CORS + OAuth redirect construction |
 | `REDIS_URL` | optional (required for >1 instance and for an external worker) | Socket.IO fan-out, cross-instance presence (both online status and per-file viewers), shared rate limits |
 | `WORKER_MODE` | optional | `inline` (default) runs quick-edit renders and hosted agents inside the API; `external` leaves them to `npm run worker` / the `worker` compose profile. Use `external` in production so heavy renders never share the API's event loop |

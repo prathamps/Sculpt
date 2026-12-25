@@ -79,13 +79,26 @@ export const forgetCachedSessions = (userId: string): void => {
 
 export const clearSessionCache = (): void => verifiedSessions.clear()
 
+type SessionIdentity = Pick<SessionClaims, "id" | "typ" | "sst">
+
+export const signInRevocationKey = (claims: SessionIdentity): string =>
+	`signin:${claims.typ}:${claims.id}:${claims.sst}`
+
+const signInIsRevoked = (claims: SessionIdentity): Promise<boolean> =>
+	isSessionRevoked(signInRevocationKey(claims))
+
+const lastMomentAnyTokenOfSignInIsValid = (claims: SessionIdentity): Date =>
+	new Date(
+		Math.max(claims.sst, Date.now()) + absoluteSessionLifetimeMs() + sessionLifetimeMs(claims.typ)
+	)
+
 export const userForSession = async (
-	claims: Pick<SessionClaims, "id" | "jti" | "ver">
+	claims: Pick<SessionClaims, "id" | "jti" | "ver" | "typ" | "sst">
 ): Promise<SessionUser | null> => {
 	const cached = verifiedSessions.get(claims.jti)
 	if (cached) return cached.tokenVersion === claims.ver ? cached : null
 
-	if (await isSessionRevoked(claims.jti)) return null
+	if (await signInIsRevoked(claims)) return null
 	const user = await findSessionUser(claims.id)
 	if (!user || user.tokenVersion !== claims.ver) return null
 
@@ -94,14 +107,15 @@ export const userForSession = async (
 }
 
 export const revokeSession = async (claims: SessionClaims): Promise<void> => {
-	verifiedSessions.delete(claims.jti)
+	verifiedSessions.deleteWhere((user) => user.id === claims.id)
+	const key = signInRevocationKey(claims)
 	await prisma.revokedSession.upsert({
-		where: { jti: claims.jti },
+		where: { jti: key },
 		update: {},
 		create: {
-			jti: claims.jti,
+			jti: key,
 			userId: claims.id,
-			expiresAt: new Date(Date.now() + ADMIN_SESSION_LIFETIME_MS),
+			expiresAt: lastMomentAnyTokenOfSignInIsValid(claims),
 		},
 	})
 }
@@ -143,6 +157,6 @@ export const authenticateSessionToken = async (
 ): Promise<SessionClaims | null> => {
 	const claims = verifySessionToken(token, kind)
 	if (!claims) return null
-	if (await isSessionRevoked(claims.jti)) return null
+	if (await signInIsRevoked(claims)) return null
 	return claims
 }

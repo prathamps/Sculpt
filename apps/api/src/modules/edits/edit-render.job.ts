@@ -7,6 +7,7 @@ import { prisma } from "../../lib/prisma"
 import { storage } from "../../storage"
 import { JobHandler, PermanentJobError, throwIfInterrupted } from "../../jobs/job-handler"
 import { recordProjectAssets } from "../media/media-access.service"
+import { contentPolicyFor } from "../projects/content-policy"
 import { EditableMediaType } from "./operations/operation"
 import { editableMediaTypeOf } from "./recipe"
 import { renderRecipe, renderThumbnail, RenderedFile, UnrenderableSourceError } from "./render"
@@ -28,7 +29,12 @@ interface SourceUrls {
 
 const extensionOf = (url: string): string => path.extname(url.split("?")[0]).toLowerCase()
 
-export const sourceUrlFor = (mediaType: EditableMediaType, version: SourceUrls): string => {
+export const sourceUrlFor = (
+	mediaType: EditableMediaType,
+	version: SourceUrls,
+	originalsAreWithheld = false
+): string => {
+	if (originalsAreWithheld && version.proxyUrl) return version.proxyUrl
 	if (mediaType === "MODEL") return version.proxyUrl ?? version.url
 	if (mediaType === "IMAGE" && !SHARP_READABLE.has(extensionOf(version.url)) && version.proxyUrl) {
 		return version.proxyUrl
@@ -87,7 +93,8 @@ export const editRenderJob: JobHandler<z.infer<typeof payloadSchema>> = {
 		const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "sculpt-edit-"))
 		try {
 			const { mediaType, steps } = storedRecipeOf(proposal)
-			const sourceUrl = sourceUrlFor(mediaType, proposal.baseVersion)
+			const policy = await contentPolicyFor(proposal.projectId)
+			const sourceUrl = sourceUrlFor(mediaType, proposal.baseVersion, policy?.allowDownloads === false)
 			const sourcePath = path.join(workDir, `source${extensionOf(sourceUrl)}`)
 			await storage.copyToFile(sourceUrl, sourcePath)
 

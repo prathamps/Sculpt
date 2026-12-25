@@ -321,12 +321,17 @@ export const createComment = async (data: {
 	})
 
 	const thread = await replyThread(data.parentId, data.assetVersionId)
+	const authorSeesInternal = canSeeInternalComments(data.authorRole ?? null)
 
-	if (data.internal && !canSeeInternalComments(data.authorRole ?? null)) {
+	if (thread?.internal && !authorSeesInternal) {
+		throw new NotFoundError("Parent comment not found")
+	}
+	if (data.internal && !authorSeesInternal) {
 		throw new ForbiddenError(
 			"Only the internal team can post internal comments"
 		)
 	}
+	const internal = thread ? thread.internal : !!data.internal
 
 	const mentionedUserIds = await mentionableMembers(
 		version.projectId,
@@ -345,7 +350,7 @@ export const createComment = async (data: {
 			timestampEnd: anchors.timestampEnd,
 			page: anchors.page,
 			modelAnchor: anchors.modelAnchor ?? undefined,
-			internal: !!data.internal,
+			internal,
 			mentions: {
 				create: mentionedUserIds.map((userId) => ({ userId })),
 			},
@@ -620,13 +625,16 @@ export const deleteComment = async (
 
 export const toggleLike = async (
 	commentId: string,
-	userId: string
+	userId: string,
+	callerRole: ProjectRole | null
 ): Promise<{ liked: boolean; count: number }> => {
 	const comment = await prisma.comment.findUnique({
 		where: { id: commentId },
 		select: { userId: true, assetVersionId: true, internal: true },
 	})
-	if (!comment) throw new NotFoundError("Comment not found")
+	if (!comment || (comment.internal && !canSeeInternalComments(callerRole))) {
+		throw new NotFoundError("Comment not found")
+	}
 
 	const { liked, count } = await prisma.$transaction(async (tx) => {
 		const removed = await tx.commentLike.deleteMany({

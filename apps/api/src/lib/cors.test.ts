@@ -63,6 +63,22 @@ describe("isAllowedOrigin", () => {
 		expect(isAllowedOrigin("https://sculpt.example.com")).toBe(true)
 	})
 
+	it("rejects the frontend host on another scheme or port, which is a different origin", () => {
+		process.env.NODE_ENV = "production"
+
+		expect(isAllowedOrigin("http://sculpt.example.com")).toBe(false)
+		expect(isAllowedOrigin("https://sculpt.example.com:8443")).toBe(false)
+		expect(isAllowedOrigin("https://sculpt.example.com")).toBe(true)
+	})
+
+	it("rejects an opted-in preview domain over plain http in production", () => {
+		process.env.NODE_ENV = "production"
+		process.env.CORS_ALLOWED_HOST_SUFFIXES = "vercel.app"
+
+		expect(isAllowedOrigin("http://sculpt-io.vercel.app")).toBe(false)
+		expect(isAllowedOrigin("https://sculpt-io.vercel.app")).toBe(true)
+	})
+
 	it("rejects platform preview domains unless they are opted into explicitly", () => {
 		expect(isAllowedOrigin("https://sculpt-io.vercel.app")).toBe(false)
 

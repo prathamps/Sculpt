@@ -3,6 +3,7 @@ import * as editsController from "./edits.controller"
 import { authenticateJWT } from "../../middleware/auth.middleware"
 import { requireScope } from "../../middleware/scope.middleware"
 import {
+	humansOnly,
 	projectIdFromParam,
 	projectIdFromProposalParam,
 	projectIdFromVersionParam,
@@ -71,7 +72,7 @@ const projectRecipeRouter = Router({ mergeParams: true })
 const onProject = (minimum: "VIEWER" | "MEMBER" | "EDITOR") => requireProjectRole(minimum, projectIdFromParam())
 
 projectRecipeRouter.get("/", onProject("VIEWER"), validateQuery(listRecipesQuerySchema), editsController.listRecipes)
-projectRecipeRouter.post("/", onProject("MEMBER"), validateBody(saveRecipeSchema), editsController.saveRecipe)
+projectRecipeRouter.post("/", onProject("MEMBER"), humansOnly, validateBody(saveRecipeSchema), editsController.saveRecipe)
 projectRecipeRouter.delete("/:recipeId", onProject("EDITOR"), editsController.deleteRecipe)
 projectRecipeRouter.post("/:recipeId/apply", onProject("MEMBER"), validateBody(applyRecipeSchema), editsController.applyRecipe)
 

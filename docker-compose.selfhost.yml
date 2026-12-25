@@ -8,6 +8,10 @@
 # The web UI is served on http://localhost:3000 and the API on
 # http://localhost:3001. Uploads persist in the `sculpt_uploads` volume.
 #
+# The api, web and mcp ports are published on this machine only (127.0.0.1).
+# To reach them from other machines without the tls profile, set
+# BIND_ADDRESS=0.0.0.0 and accept that traffic is unencrypted.
+#
 # For HTTPS on a real domain, add the `tls` profile — it puts Caddy in front of
 # both services and obtains certificates automatically:
 #
@@ -20,8 +24,8 @@
 #   TRUST_PROXY=1 \
 #   docker compose -f docker-compose.selfhost.yml --profile tls up -d --build
 #
-# Behind the tls profile, comment out the published api and web ports below
-# so the only way in is through Caddy on 443.
+# Behind the tls profile leave BIND_ADDRESS unset, so the only way in from
+# the network is through Caddy on 443.
 #
 # To let AI assistants (Claude, ChatGPT, Cursor, VS Code…) work in Sculpt,
 # add the `ai` profile and a shared secret for the MCP service. With TLS:
@@ -110,7 +114,7 @@ services:
     volumes:
       - sculpt_uploads:/app/uploads
     ports:
-      - "${API_PORT:-3001}:3001"
+      - "${BIND_ADDRESS:-127.0.0.1}:${API_PORT:-3001}:3001"
     healthcheck:
       test:
         [
@@ -134,7 +138,7 @@ services:
     depends_on:
       - api
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
 
   mcp:
     build: ./apps/mcp
@@ -154,7 +158,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       NODE_ENV: production
     ports:
-      - "${MCP_PORT:-3002}:3002"
+      - "${BIND_ADDRESS:-127.0.0.1}:${MCP_PORT:-3002}:3002"
 
   # Optional: run quick-edit renders and hosted agents in their own container.
   # Start with --profile worker and set WORKER_MODE=external so the API stops

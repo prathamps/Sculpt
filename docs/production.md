@@ -116,6 +116,8 @@ We'll use a **free-tier focused** approach:
 
 #### 1.3 Update Database Schema
 
+The `20261225010000_enable_row_level_security` migration turns on row level security, with no policies, for every table that exists in the `public` schema when it runs: the `postgres` role Prisma connects as owns the tables and is unaffected, while Supabase's `anon` and `authenticated` API roles are denied.
+
 1. In your local project, update the database URL:
 
 ```bash

@@ -2,6 +2,7 @@ import { Request } from "express"
 import { OAuthClientKind } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
 import { logger } from "../../lib/logger"
+import { TtlCache } from "../../lib/ttl-cache"
 import { fetchPublicJson } from "../../lib/safe-fetch"
 import { requestedPage, paginated, skipTake } from "../../lib/pagination"
 import { NotFoundError } from "../../lib/errors"
@@ -145,12 +146,21 @@ const registrationColumns = (registration: ClientRegistration) => ({
 	softwareVersion: registration.softwareVersion,
 })
 
+const FAILED_METADATA_FETCH_RETRY_MS = 5 * 60000
+
+const recentlyFailedMetadataFetches = new TtlCache<true>(FAILED_METADATA_FETCH_RETRY_MS)
+
+export const forgetFailedMetadataFetches = (): void => recentlyFailedMetadataFetches.clear()
+
 const resolveMetadataDocumentClient = async (
 	clientId: string
 ): Promise<ResolvedClient | null> => {
 	const cached = await prisma.oAuthClient.findUnique({ where: { id: clientId } })
 	if (cached && cached.metadataExpiresAt && cached.metadataExpiresAt > new Date()) {
 		return resolvedFrom(cached)
+	}
+	if (recentlyFailedMetadataFetches.get(clientId)) {
+		return cached ? resolvedFrom(cached) : null
 	}
 	try {
 		const { registration, expiresAt } = await fetchMetadataDocument(clientId)
@@ -166,6 +176,7 @@ const resolveMetadataDocumentClient = async (
 		})
 		return resolvedFrom(stored)
 	} catch (error) {
+		recentlyFailedMetadataFetches.set(clientId, true)
 		if (error instanceof OAuthError) throw error
 		logger.warn("Client metadata document could not be fetched", {
 			clientHost: new URL(clientId).host,

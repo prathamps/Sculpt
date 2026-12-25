@@ -38,6 +38,26 @@ describe("jwtSecret", () => {
 		expect(() => jwtSecret()).toThrow(/placeholder/i)
 	})
 
+	it("refuses the current .env.example placeholder even though it is long enough", () => {
+		process.env.NODE_ENV = "production"
+		process.env.JWT_SECRET = "replace-with-a-long-random-secret"
+
+		expect(() => jwtSecret()).toThrow(/placeholder/i)
+	})
+
+	it("refuses the development secret when NODE_ENV was never set", () => {
+		delete process.env.NODE_ENV
+
+		expect(() => jwtSecret()).toThrow(ConfigurationError)
+	})
+
+	it("refuses the development secret when the frontend is on a network address", () => {
+		process.env.NODE_ENV = "development"
+		process.env.FRONTEND_URL = "https://sculpt.example.com"
+
+		expect(() => jwtSecret()).toThrow(ConfigurationError)
+	})
+
 	it("refuses a short secret in production", () => {
 		process.env.NODE_ENV = "production"
 		process.env.JWT_SECRET = "too-short"

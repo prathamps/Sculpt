@@ -72,6 +72,16 @@ describe("image recipes", () => {
 		expect((await sharp(thumbnail as string).metadata()).format).toBe("jpeg")
 	})
 
+	it("refuse a vector drawing that reached the renderer under another image's file name", async () => {
+		const sourcePath = path.join(workDir, "disguised.tga")
+		await fs.writeFile(
+			sourcePath,
+			'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>'
+		)
+		const steps = normalizeRecipe([{ op: "image.rotate", params: { degrees: 180 } }], "IMAGE")
+		await expect(renderRecipe("IMAGE", sourcePath, steps, workDir)).rejects.toThrow(/Only JPEG, PNG/)
+	})
+
 	it("refuse files sharp cannot decode as unrenderable rather than retrying", async () => {
 		const sourcePath = path.join(workDir, "broken.png")
 		await fs.writeFile(sourcePath, "not an image")

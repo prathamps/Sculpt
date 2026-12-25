@@ -25,6 +25,12 @@ export class ValidationError extends AppError {
 	}
 }
 
+export class TooManyAttemptsError extends AppError {
+	constructor(message: string) {
+		super(message, 429)
+	}
+}
+
 export class ConflictError extends AppError {
 	constructor(message: string) {
 		super(message, 409)

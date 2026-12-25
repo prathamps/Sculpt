@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest"
 vi.mock("../../lib/prisma", () => ({
 	prisma: {
 		$transaction: vi.fn(),
+		$executeRaw: vi.fn(),
 		project: {
 			findFirst: vi.fn(),
 			findUnique: vi.fn(),
@@ -35,6 +36,10 @@ vi.mock("../../lib/prisma", () => ({
 	},
 }))
 
+vi.mock("../../realtime/socket", () => ({
+	revalidateConnectionsOf: vi.fn(async () => undefined),
+}))
+
 vi.mock("../../storage", () => ({
 	storage: {
 		store: vi.fn(),
@@ -44,12 +49,14 @@ vi.mock("../../storage", () => ({
 
 import { prisma } from "../../lib/prisma"
 import { storage } from "../../storage"
+import { revalidateConnectionsOf } from "../../realtime/socket"
 import {
 	removeUserFromProject,
 	updateProject,
 	deleteProject,
 	inviteUserToProject,
 	changeMemberRole,
+	leaveProject,
 	joinProjectWithShareLink,
 	createShareLink,
 } from "./projects.service"
@@ -110,6 +117,39 @@ describe("removeUserFromProject", () => {
 			where: { id: "m2" },
 		})
 	})
+
+	it("takes the removed person out of the project's live rooms straight away", async () => {
+		actingAsOwner()
+		mocked.projectMember.findUnique.mockResolvedValue({ id: "m2", role: "MEMBER" } as never)
+
+		await removeUserFromProject("p1", "member", "owner")
+
+		expect(vi.mocked(revalidateConnectionsOf)).toHaveBeenCalledWith("member")
+	})
+})
+
+describe("leaveProject", () => {
+	const lockOrder = () => mocked.$executeRaw.mock.invocationCallOrder[0] ?? Infinity
+
+	it("refuses to let the only owner leave", async () => {
+		mocked.projectMember.findUnique.mockResolvedValue({ id: "m1", role: "OWNER" } as never)
+		mocked.projectMember.count.mockResolvedValue(1 as never)
+
+		await expect(leaveProject("p1", "owner")).rejects.toThrow(/only owner/i)
+		expect(mocked.projectMember.delete).not.toHaveBeenCalled()
+	})
+
+	it("counts the owners only after locking the project, so two owners cannot both leave", async () => {
+		mocked.projectMember.findUnique.mockResolvedValue({ id: "m1", role: "OWNER" } as never)
+		mocked.projectMember.count.mockResolvedValue(2 as never)
+
+		await leaveProject("p1", "owner")
+
+		expect(mocked.$transaction).toHaveBeenCalledTimes(1)
+		expect(lockOrder()).toBeLessThan(mocked.projectMember.count.mock.invocationCallOrder[0]!)
+		expect(mocked.projectMember.delete).toHaveBeenCalledWith({ where: { id: "m1" } })
+		expect(vi.mocked(revalidateConnectionsOf)).toHaveBeenCalledWith("owner")
+	})
 })
 
 describe("changeMemberRole", () => {
@@ -150,6 +190,28 @@ describe("changeMemberRole", () => {
 			where: { id: "m1" },
 			data: { role: "VIEWER" },
 		})
+	})
+
+	it("counts the owners only after locking the project, so two demotions cannot leave it ownerless", async () => {
+		actingAsOwner()
+		mocked.projectMember.findUnique.mockResolvedValue({ id: "m1", role: "OWNER" } as never)
+		mocked.projectMember.count.mockResolvedValue(2 as never)
+
+		await changeMemberRole("p1", "owner", "VIEWER", "other-owner")
+
+		expect(mocked.$transaction).toHaveBeenCalledTimes(1)
+		expect(mocked.$executeRaw.mock.invocationCallOrder[0]!).toBeLessThan(
+			mocked.projectMember.count.mock.invocationCallOrder[0]!
+		)
+	})
+
+	it("re-checks the demoted person's live rooms straight away", async () => {
+		actingAsOwner()
+		mocked.projectMember.findUnique.mockResolvedValue({ id: "m2", role: "EDITOR" } as never)
+
+		await changeMemberRole("p1", "member", "VIEWER", "owner")
+
+		expect(vi.mocked(revalidateConnectionsOf)).toHaveBeenCalledWith("member")
 	})
 })
 

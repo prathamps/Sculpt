@@ -2,6 +2,7 @@ import { z } from "zod"
 import { ValidationError } from "../../lib/errors"
 import { operationById } from "./operations"
 import { EditableMediaType, isEditableMediaType, isRemoteOperation } from "./operations/operation"
+import { MAX_COMBINED_SLOWDOWN, slowsDownTooMuch } from "./operations/video-operations"
 
 export const MAX_RECIPE_STEPS = 12
 
@@ -35,7 +36,7 @@ export const normalizeRecipe = (steps: RecipeStepInput[], mediaType: string): Re
 	if (steps.length > MAX_RECIPE_STEPS) {
 		throw new ValidationError(`A recipe can have at most ${MAX_RECIPE_STEPS} steps`)
 	}
-	return steps.map((step, index) => {
+	const normalized = steps.map((step, index) => {
 		const operation = operationById(step.op)
 		if (!operation) throw new ValidationError(`Step ${index + 1}: there is no operation called ${step.op}`)
 		if (isRemoteOperation(operation) && steps.length > 1) {
@@ -50,6 +51,12 @@ export const normalizeRecipe = (steps: RecipeStepInput[], mediaType: string): Re
 		if (!parsed.success) throw new ValidationError(`Step ${index + 1} (${step.op}): ${issuesOf(parsed.error)}`)
 		return { op: operation.id, params: parsed.data as Record<string, unknown> }
 	})
+	if (slowsDownTooMuch(normalized)) {
+		throw new ValidationError(
+			`The speed steps together may slow a video down at most ${MAX_COMBINED_SLOWDOWN} times`
+		)
+	}
+	return normalized
 }
 
 export const describeRecipe = (steps: RecipeStep[]): string =>

@@ -569,6 +569,52 @@ describe("comments service internal comments", () => {
 		expect(io.to).not.toHaveBeenCalledWith("assetVersion:v1")
 	})
 
+	const internalRoot = {
+		assetVersionId: "v1",
+		parentId: null,
+		userId: "editor",
+		internal: true,
+		parent: null,
+	}
+
+	const reply = (authorRole: "MEMBER" | "EDITOR") =>
+		commentsService.createComment({
+			content: "replying in the normal composer",
+			assetVersionId: "v1",
+			userId: "u1",
+			parentId: "root",
+			internal: false,
+			authorRole,
+		})
+
+	it("keeps a reply to an internal note internal even when the client does not say so", async () => {
+		mocked.comment.findUnique.mockResolvedValue(internalRoot as never)
+
+		await reply("EDITOR")
+
+		expect(mocked.comment.create).toHaveBeenCalledWith(
+			expect.objectContaining({ data: expect.objectContaining({ internal: true }) })
+		)
+		expect(io.to).not.toHaveBeenCalledWith("assetVersion:v1")
+	})
+
+	it("hides an internal thread from a member who tries to reply to it by id", async () => {
+		mocked.comment.findUnique.mockResolvedValue(internalRoot as never)
+
+		await expect(reply("MEMBER")).rejects.toBeInstanceOf(NotFoundError)
+		expect(mocked.comment.create).not.toHaveBeenCalled()
+	})
+
+	it("hides an internal comment from a member who tries to like it by id", async () => {
+		mocked.comment.findUnique.mockResolvedValue({
+			userId: "editor",
+			assetVersionId: "v1",
+			internal: true,
+		} as never)
+
+		await expect(commentsService.toggleLike("c1", "u1", "MEMBER")).rejects.toBeInstanceOf(NotFoundError)
+	})
+
 	it("hides internal comments from readers below EDITOR", async () => {
 		mocked.comment.findMany.mockResolvedValue([] as never)
 		mocked.comment.count.mockResolvedValue(0 as never)

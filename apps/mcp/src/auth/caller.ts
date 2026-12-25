@@ -5,6 +5,11 @@ import { Delegation, TokenRejectedError } from "./delegation.js"
 export const PERSONAL_ACCESS_TOKEN_PREFIX = "sculpt_pat_"
 export const AGENT_RUN_TOKEN_PREFIX = "sculpt_agt_"
 
+const ISSUED_SECRET_BODY = /^[A-Za-z0-9_-]{43}$/
+
+export const looksLikeIssuedToken = (token: string, prefix: string): boolean =>
+	token.startsWith(prefix) && ISSUED_SECRET_BODY.test(token.slice(prefix.length))
+
 export interface Caller {
 	userId: string
 	scopes: ReadonlySet<Scope>
@@ -35,6 +40,8 @@ export const createCallerResolver = (
 	async resolve(token) {
 		const agentRun = token.startsWith(AGENT_RUN_TOKEN_PREFIX)
 		if (agentRun || token.startsWith(PERSONAL_ACCESS_TOKEN_PREFIX)) {
+			const prefix = agentRun ? AGENT_RUN_TOKEN_PREFIX : PERSONAL_ACCESS_TOKEN_PREFIX
+			if (!looksLikeIssuedToken(token, prefix)) return null
 			const introspection = await delegation.introspectPersonalToken(token)
 			if (!introspection) return null
 			return {
