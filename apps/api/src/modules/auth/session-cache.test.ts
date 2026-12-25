@@ -47,6 +47,24 @@ describe("userForSession", () => {
 		expect(await userForSession(claims)).toBeNull()
 	})
 
+	it("signs out every token of the same sign-in, so a cookie that was slid before logout stops working", async () => {
+		const slidCopy = { ...claims, jti: "session-1-slid" }
+		await revokeSession(claims)
+		const revoked = (mocked.revokedSession.upsert.mock.calls[0]![0] as { create: { jti: string } }).create.jti
+		mocked.revokedSession.findUnique.mockImplementation((async ({ where }: { where: { jti: string } }) =>
+			where.jti === revoked ? { jti: revoked } : null) as never)
+
+		expect(await userForSession(slidCopy)).toBeNull()
+		expect(await userForSession({ ...claims, jti: "another-device", sst: 5 })).not.toBeNull()
+	})
+
+	it("keeps a logout on record for as long as any token of that sign-in could still be valid", async () => {
+		await revokeSession({ ...claims, sst: Date.now() })
+		const { expiresAt } = (mocked.revokedSession.upsert.mock.calls[0]![0] as { create: { expiresAt: Date } }).create
+
+		expect(expiresAt.getTime() - Date.now()).toBeGreaterThan(7 * 24 * 3600000)
+	})
+
 	it("rejects every session immediately after the user's sessions are revoked", async () => {
 		await userForSession(claims)
 		await revokeAllSessionsForUser("u1")

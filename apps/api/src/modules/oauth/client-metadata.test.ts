@@ -17,6 +17,15 @@ const registrationError = (body: unknown): OAuthError | null => {
 }
 
 describe("redirect URI rules", () => {
+	it("accepts a custom scheme only in reverse-DNS form or from a known desktop app", () => {
+		expect(redirectUriProblem("com.example.app:/oauth/callback")).toBeNull()
+		expect(redirectUriProblem("cursor://anysphere.cursor-mcp/oauth/callback")).toBeNull()
+		expect(redirectUriProblem("myapp://callback")).not.toBeNull()
+		expect(redirectUriProblem("slack://open")).not.toBeNull()
+		expect(redirectUriProblem("ms-settings:privacy")).not.toBeNull()
+		expect(redirectUriProblem("intent://evil.example/#Intent;end")).not.toBeNull()
+	})
+
 	it("accepts https, loopback http and private-use schemes", () => {
 		expect(redirectUriProblem("https://claude.ai/api/mcp/auth_callback")).toBeNull()
 		expect(redirectUriProblem("http://localhost:6274/oauth/callback")).toBeNull()

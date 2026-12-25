@@ -34,15 +34,15 @@ const buildRendition = async (job: ImageRenditionJob): Promise<void> => {
 	})
 
 	try {
-		const version = await prisma.imageVersion.update({
+		const version = await prisma.assetVersion.update({
 			where: { id: job.versionId },
 			data: { proxyUrl, proxyStatus: ProxyStatus.READY },
-			include: { image: { select: { projectId: true } } },
+			include: { asset: { select: { projectId: true } } },
 		})
 
 		await recordProjectAssets(
-			[{ url: proxyUrl, kind: "PROXY", imageVersionId: version.id }],
-			version.image.projectId
+			[{ url: proxyUrl, kind: "PROXY", assetVersionId: version.id }],
+			version.asset.projectId
 		)
 		emitVersionUpdated(version)
 	} catch (error) {

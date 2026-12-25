@@ -60,12 +60,12 @@ export const inboxTools = [
 		name: "export_feedback_report",
 		title: "Export a feedback report",
 		description:
-			"Exports every version, comment, reply and review decision on a media item as JSON (structured) or CSV (for spreadsheets).",
+			"Exports every version, comment, reply and review decision on an asset as JSON (structured) or CSV (for spreadsheets).",
 		scope: "sculpt:read",
 		effect: "read",
-		input: { imageId: idOf("media item"), format: z.enum(["json", "csv"]).default("json") },
-		run: async ({ imageId, format }, { api }) => {
-			const report = await api.get<unknown>(`/api/export/image/${pathSegment(imageId)}/report.${format}`)
+		input: { assetId: idOf("asset"), format: z.enum(["json", "csv"]).default("json") },
+		run: async ({ assetId, format }, { api }) => {
+			const report = await api.get<unknown>(`/api/export/asset/${pathSegment(assetId)}/report.${format}`)
 			return format === "csv"
 				? { content: [{ type: "text", text: String(report) }] }
 				: { data: report }

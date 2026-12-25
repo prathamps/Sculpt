@@ -7,7 +7,7 @@ import userRoutes from "./modules/auth/users.routes"
 import projectRoutes from "./modules/projects/projects.routes"
 import shareRoutes from "./modules/projects/share.routes"
 import invitationRoutes from "./modules/projects/invitations.routes"
-import { imageRouter } from "./modules/media/images.routes"
+import { assetRouter } from "./modules/media/assets.routes"
 import notificationRoutes from "./modules/notifications/notifications.routes"
 import exportRoutes from "./modules/export/export.routes"
 import resumableUploadRoutes from "./modules/media/resumable-upload.routes"
@@ -25,6 +25,9 @@ import { logger } from "./lib/logger"
 import { authenticateJWT } from "./middleware/auth.middleware"
 import { rejectCrossSiteMutations } from "./middleware/csrf.middleware"
 import { warnWhenForwardedHeadersAreIgnored } from "./middleware/proxy-trust.middleware"
+import { rewriteLegacyPaths } from "./middleware/legacy-paths.middleware"
+import { operationsRouter, proposalRouter } from "./modules/edits/edits.routes"
+import { agentRunRouter } from "./modules/agents/agents.routes"
 import { bindRequestContext } from "./lib/request-context"
 import { oversizedUploadMessage } from "./middleware/upload.middleware"
 
@@ -101,6 +104,7 @@ export const createApp = (): express.Express => {
 	const app = express()
 
 	trustProxyOnlyWithKnownHopCount(app)
+	app.use(rewriteLegacyPaths)
 	app.use(bindRequestContext)
 	app.use(warnWhenForwardedHeadersAreIgnored())
 	app.use(recordRequestMetrics)
@@ -127,7 +131,7 @@ export const createApp = (): express.Express => {
 	app.use("/api/auth", authRoutes)
 	app.use("/api/users", userRoutes)
 	app.use("/api/projects", projectRoutes)
-	app.use("/api/images", imageRouter)
+	app.use("/api/assets", assetRouter)
 	app.use("/api/share", shareRoutes)
 	app.use("/api/invitations", invitationRoutes)
 	app.use("/api/notifications", notificationRoutes)
@@ -135,6 +139,9 @@ export const createApp = (): express.Express => {
 	app.use("/api/export", exportRoutes)
 	app.use("/api/uploads", resumableUploadRoutes)
 	app.use("/api/search", searchRoutes)
+	app.use("/api/proposals", proposalRouter)
+	app.use("/api/edit-operations", operationsRouter)
+	app.use("/api/agent-runs", agentRunRouter)
 	app.use("/api/oauth", consentRouter)
 
 	app.use(

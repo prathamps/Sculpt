@@ -17,14 +17,17 @@ const USER_SUMMARY_SELECT = {
 }
 
 export const getAllUsers = async (page: PageRequest, search?: string) => {
-	const where = search
-		? {
-				OR: [
-					{ email: { contains: search, mode: "insensitive" as const } },
-					{ name: { contains: search, mode: "insensitive" as const } },
-				],
-			}
-		: {}
+	const where = {
+		kind: "HUMAN" as const,
+		...(search
+			? {
+					OR: [
+						{ email: { contains: search, mode: "insensitive" as const } },
+						{ name: { contains: search, mode: "insensitive" as const } },
+					],
+				}
+			: {}),
+	}
 
 	const [total, users] = await Promise.all([
 		prisma.user.count({ where }),
@@ -42,8 +45,9 @@ export const getAllUsers = async (page: PageRequest, search?: string) => {
 export const updateUserRole = async (userId: string, role: UserRole, actorId?: string) => {
 	const target = await prisma.user.findUnique({
 		where: { id: userId },
-		select: { role: true },
+		select: { role: true, kind: true },
 	})
+	if (target?.kind === "AGENT") throw new ValidationError("Agents do not have platform roles")
 	if (role !== UserRole.ADMIN) {
 		const admins = await prisma.user.count({ where: { role: UserRole.ADMIN } })
 		if (target?.role === UserRole.ADMIN && admins <= 1) {
@@ -74,7 +78,7 @@ export const getAllProjects = async (page: PageRequest) => {
 						user: { select: { id: true, email: true, name: true } },
 					},
 				},
-				_count: { select: { images: true } },
+				_count: { select: { assets: true } },
 			},
 			orderBy: { createdAt: "desc" },
 			...skipTake(page),
@@ -94,7 +98,7 @@ export const getProjectById = async (projectId: string) =>
 					user: { select: { id: true, email: true, name: true } },
 				},
 			},
-			images: {
+			assets: {
 				include: {
 					versions: {
 						orderBy: { versionNumber: "desc" },
@@ -112,7 +116,7 @@ interface DailyCount {
 }
 
 const TREND_TABLES = {
-	User: Prisma.sql`"User"`,
+	User: Prisma.sql`(SELECT "createdAt" FROM "User" WHERE kind = 'HUMAN') AS people`,
 	Project: Prisma.sql`"Project"`,
 }
 
@@ -134,14 +138,14 @@ export const getDashboardStats = async () => {
 	const [
 		totalUsers,
 		totalProjects,
-		totalImages,
+		totalAssets,
 		totalComments,
 		usersByDay,
 		projectsByDay,
 	] = await Promise.all([
-		prisma.user.count(),
+		prisma.user.count({ where: { kind: "HUMAN" } }),
 		prisma.project.count(),
-		prisma.image.count(),
+		prisma.asset.count(),
 		prisma.comment.count(),
 		dailyCounts("User"),
 		dailyCounts("Project"),
@@ -150,7 +154,7 @@ export const getDashboardStats = async () => {
 	return {
 		totalUsers,
 		totalProjects,
-		totalImages,
+		totalAssets,
 		totalComments,
 		usersByDay,
 		projectsByDay,

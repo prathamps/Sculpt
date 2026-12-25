@@ -81,6 +81,7 @@ const fanOutProjectNotification = async (
 	const members = await prisma.projectMember.findMany({
 		where: {
 			projectId: input.projectId,
+			user: { kind: "HUMAN" },
 			...(excluded.length > 0 && { userId: { notIn: excluded } }),
 			...(input.onlyRoles && { role: { in: input.onlyRoles } }),
 		},
@@ -130,7 +131,9 @@ export const notificationQueueDrained = async (): Promise<void> => {
 
 export const createNotification = async (
 	data: NotificationInput
-): Promise<Notification> => {
+): Promise<Notification | null> => {
+	const recipient = await prisma.user.findUnique({ where: { id: data.userId }, select: { kind: true } })
+	if (recipient?.kind !== "HUMAN") return null
 	const notification = await prisma.notification.create({
 		data: {
 			userId: data.userId,

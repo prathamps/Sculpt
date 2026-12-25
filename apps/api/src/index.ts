@@ -16,7 +16,12 @@ import { startNotificationRetention } from "./modules/notifications/notification
 import { startAuditRetention } from "./modules/audit/audit.maintenance"
 import { startInvitationMaintenance } from "./modules/projects/invitation.maintenance"
 import { startOAuthMaintenance } from "./modules/oauth/oauth.maintenance"
+import { startAgentRunMaintenance } from "./modules/agents/agent-run.maintenance"
+import { listenForAgentMentions } from "./modules/agents/agent-mentions"
 import { mcpResource, mcpServiceSecretProblem } from "./modules/oauth/oauth.config"
+import { createWorker, workerOptionsFromEnv } from "./jobs/worker"
+import { jobHandlers } from "./jobs/registry"
+import { workerMode } from "./jobs/worker-mode"
 import "./lib/redis"
 
 try {
@@ -36,6 +41,12 @@ if (!mcpResource()) {
 	)
 }
 
+if (process.env.SCULPT_INSTANCE_ID?.trim()) {
+	logger.info(
+		"Running as one of several API replicas: resumable uploads are assembled on local disk, so share the uploads volume between replicas or route each person to one replica."
+	)
+}
+
 const port = Number(process.env.PORT) || 3001
 
 const DEFAULT_SHUTDOWN_GRACE_MS = 30000
@@ -47,15 +58,18 @@ const shutdownGraceMs = (): number => {
 		: DEFAULT_SHUTDOWN_GRACE_MS
 }
 
+const inlineWorker = workerMode() === "inline" ? createWorker(jobHandlers(), workerOptionsFromEnv()) : null
+
 const shutdownGracefully = (server: http.Server, signal: string): void => {
 	logger.info("Received shutdown signal, draining connections", { signal })
 	setTimeout(() => {
 		logger.warn("Shutdown grace period elapsed, exiting with work in flight")
 		process.exit(1)
 	}, shutdownGraceMs()).unref()
+	const jobsFinished = inlineWorker?.stop()
 	io.disconnectSockets(true)
 	server.close(() => {
-		void notificationQueueDrained().finally(() => {
+		void Promise.allSettled([notificationQueueDrained(), jobsFinished]).finally(() => {
 			logger.info("Server drained, exiting")
 			process.exit(0)
 		})
@@ -65,7 +79,10 @@ const shutdownGracefully = (server: http.Server, signal: string): void => {
 const start = async (): Promise<void> => {
 	const server = http.createServer(createApp())
 
-	await attachRealtime(server)
+	const realtimeShared = await attachRealtime(server)
+	if (!realtimeShared && workerMode() === "external") {
+		logger.error("WORKER_MODE=external needs Redis: without it, updates from the worker never reach browsers")
+	}
 
 	await startRenditionMaintenance()
 	startSessionMaintenance()
@@ -73,8 +90,11 @@ const start = async (): Promise<void> => {
 	startAuditRetention()
 	startInvitationMaintenance()
 	startOAuthMaintenance()
+	startAgentRunMaintenance()
+	listenForAgentMentions()
 	startStagingReaper()
 	startResumableUploadReaper()
+	inlineWorker?.start()
 
 	process.on("SIGTERM", () => shutdownGracefully(server, "SIGTERM"))
 	process.on("SIGINT", () => shutdownGracefully(server, "SIGINT"))

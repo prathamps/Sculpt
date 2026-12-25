@@ -1,6 +1,6 @@
 [build]
 builder = "nixpacks"
-buildCommand = "npm install && npx prisma generate && npm run build"
+buildCommand = "npm ci && npx prisma generate && npm run build"
 
 [deploy]
 # Apply pending Prisma migrations before booting so the schema always matches

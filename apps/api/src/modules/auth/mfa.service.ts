@@ -2,12 +2,18 @@ import bcrypt from "bcrypt"
 import { createHash, randomBytes } from "crypto"
 import { User, UserRole } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
-import { ForbiddenError, ValidationError } from "../../lib/errors"
+import { ForbiddenError, TooManyAttemptsError, ValidationError } from "../../lib/errors"
 import { openSecret, sealSecret } from "../../lib/secret-box"
 import { base32Encode, generateTotpSecret, matchingTotpStep, otpauthUri } from "../../lib/totp"
 import { recordAudit } from "../audit/audit.service"
 import { forgetCachedSessions } from "./session.service"
 import { endDelegatedAccess } from "../oauth/credential-changes"
+import {
+	clearFailedAttempts,
+	isLocked,
+	lockedOutMessage,
+	recordFailedAttempt,
+} from "./credentials.service"
 
 const MFA_ISSUER = "Sculpt"
 const RECOVERY_CODE_COUNT = 10
@@ -101,11 +107,15 @@ export const beginEnrollment = async (
 export const completeEnrollment = async (
 	userId: string,
 	code: string,
+	currentPassword: string | undefined,
 	now = Date.now()
 ): Promise<string[]> => {
 	const user = await userWithSecrets(userId)
 	if (!user.totpPendingSecret) {
 		throw new ValidationError("Start two-factor setup first.")
+	}
+	if (user.password && !(currentPassword && (await bcrypt.compare(currentPassword, user.password)))) {
+		throw new ForbiddenError("Your current password is incorrect.")
 	}
 	const secret = openSecret(user.totpPendingSecret)
 	const step = matchingTotpStep(secret, code, now, null)
@@ -170,15 +180,26 @@ export const verifySecondFactor = async (
 }
 
 export const requireSecondFactor = async (userId: string, factor: SecondFactor): Promise<void> => {
-	if (!(await verifySecondFactor(userId, factor))) {
-		await recordAudit({
-			action: "user.mfa_challenge_failed",
-			targetType: "user",
-			targetId: userId,
-			actorId: userId,
-		})
-		throw new ForbiddenError("That two-factor code is not valid.")
+	const attempts = await prisma.user.findUnique({
+		where: { id: userId },
+		select: { id: true, failedLoginCount: true, lockedUntil: true },
+	})
+	if (attempts?.lockedUntil && isLocked(attempts)) {
+		throw new TooManyAttemptsError(lockedOutMessage(attempts.lockedUntil))
 	}
+	if (await verifySecondFactor(userId, factor)) {
+		if (attempts) await clearFailedAttempts(attempts)
+		return
+	}
+	await recordAudit({
+		action: "user.mfa_challenge_failed",
+		targetType: "user",
+		targetId: userId,
+		actorId: userId,
+	})
+	const lockedUntil = await recordFailedAttempt(userId)
+	if (lockedUntil) throw new TooManyAttemptsError(lockedOutMessage(lockedUntil))
+	throw new ForbiddenError("That two-factor code is not valid.")
 }
 
 export const regenerateRecoveryCodes = async (

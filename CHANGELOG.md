@@ -8,6 +8,30 @@ All notable changes to Sculpt are recorded here. The format follows
 
 ### Upgrade notes
 
+- **Security review fixes change a few defaults.**
+  - The API no longer starts without `JWT_SECRET` unless `NODE_ENV` is `development` or `test` and `FRONTEND_URL` is on localhost. Set `NODE_ENV=production` and a real secret on every deployment, including Railway and bare `node dist/index.js`.
+  - `docker-compose.selfhost.yml` publishes the api, web and mcp ports on `127.0.0.1` only. Set `BIND_ADDRESS=0.0.0.0` to reach them from other machines without the `tls` profile. The development `docker-compose.yml` binds Postgres and Redis to `127.0.0.1` too.
+  - Browser origins are matched on scheme, host and port. If the web app is served from a port or scheme different from `FRONTEND_URL`, update `FRONTEND_URL`.
+  - Signing in with Google or GitHub for the first time on an account that was created with a password removes that password, its two-factor setup, its sessions and its access tokens, because the password was never tied to a verified email. Use the provider, or reset the password, afterwards.
+  - Signing out now ends every copy of that sign-in's cookie, not only the one presented.
+  - Replies to an internal note are always internal. The migration marks existing replies under internal notes as internal.
+  - Agents can no longer record review decisions, tick revision checks or save recipes; they still comment and propose.
+  - A local agent run ends at most 45 minutes after it starts, and earlier if its operator stops being a project owner. The bridge needs a personal access token with both the read and feedback scopes, an `https` `SCULPT_API_URL` (plain `http` only for localhost), and keeps Claude Code's error output in its own log.
+  - In projects with downloads turned off, quick edits render from the review proxy instead of the original file.
+  - Opening a share link asks before joining the project.
+  - OAuth clients may register a custom-scheme redirect URI only in reverse-DNS form (`com.example.app:/callback`) or with `cursor:`. Other custom schemes are refused at registration; clients already registered keep working.
+  - Before anyone has approved an app, `/oauth/authorize` shows request errors on Sculpt's own page instead of redirecting to that app's custom-scheme URI. https and loopback redirects are unchanged.
+  - The consent screen says an app's name matches its address only when the name is the registrable domain itself (`claude.ai`), not a subdomain or a lookalike.
+  - The MCP server answers `429` with `Retry-After` once one IP address sends more than `MCP_RATE_LIMIT_PER_MINUTE` (default 600) requests a minute to `/mcp`. Set `TRUST_PROXY` behind a reverse proxy so the real client address is counted.
+  - A quick edit's speed steps may together slow a video at most 4 times; an edit that lengthens a video stops at 4 times the source and at 4 hours. Longer plans are refused with `400`, or fail the proposal.
+  - Quick edits refuse image sources that are not JPEG, PNG, WebP, GIF, TIFF, HEIC or AVIF, whatever the file is named.
+  - `POST /api/users/me/mfa/enable` needs the account's current password in `password` when the account has one.
+  - Wrong two-factor codes on account pages (new recovery codes, turning two-factor off, confirming a connection) count toward the sign-in lockout and answer `429` while the account is locked.
+  - A person who is removed from a project, leaves it or changes role has their live connections re-checked at once instead of within a minute.
+
+- **Images are now called assets everywhere outside the database.** REST paths moved from `/api/images/…`, `/api/projects/:id/images…` and `/api/export/image/…` to `/api/assets/…`, `/api/projects/:id/assets…` and `/api/export/asset/…`; the old paths keep working for now. JSON fields were renamed: `imageId` → `assetId`, `imageIds` → `assetIds`, `imageVersionId` → `assetVersionId`, `imageVersion` → `assetVersion`, `image` → `asset` (nested relations and report JSON), `images` → `assets` (project and admin payloads), `imageCount` → `assetCount`. Socket events `joinImageVersion` / `leaveImageVersion` are now `joinAssetVersion` / `leaveAssetVersion`. Web URLs moved to `/project/:id/asset/:assetId` and old links redirect. Audit log labels are unchanged. No data is migrated: the tables keep their names.
+- **Background jobs.** Quick-edit renders and hosted agents run as durable jobs in Postgres. By default the API runs them (`WORKER_MODE=inline`); to run them separately, start `npm run worker` (or the `worker` profile) and set `WORKER_MODE=external` on the API. The new migration adds `Proposal`, `Recipe`, `Job`, `Agent` and `AgentRun` and lineage columns on versions.
+
 - **AI assistants can now connect to Sculpt.** Nothing changes until you opt
   in: deploy `apps/mcp` (the `ai` profile in `docker-compose.selfhost.yml`)
   and set `MCP_RESOURCE_URL` and a shared `MCP_CLIENT_SECRET` on both the API
@@ -32,6 +56,12 @@ All notable changes to Sculpt are recorded here. The format follows
 - The migration backfills audit sequence numbers and classifies existing
   stored files. Entries written before it are reported as unchained by
   verification.
+
+### Added
+
+- **Quick edits and proposals**: server-rendered image, video and GLB edits from a catalog of typed operations, previewed live in the browser, proposed for editors to accept, with each accepted version recording its parent, origin and recipe. Saved recipes apply to up to 25 files at once. External services can be added as operations with `EDIT_PROVIDERS`.
+- **Agents**: AI project members people mention in comments. Hosted agents use the project owner's Anthropic API key; local agents run through Claude Code with `apps/agent-bridge`. Agents act with short-lived run tokens limited to reading, commenting and proposing.
+- **Navigation for people and AI**: feature folders in the web app, a README in every feature folder and a generated `docs/codemap.md` checked in CI.
 
 ### Upgrade notes for video review
 
@@ -201,6 +231,14 @@ All notable changes to Sculpt are recorded here. The format follows
 
 ### Fixed
 
+- A source URL with a malformed percent sequence no longer stops the MCP server.
+- Turning an agent off now cancels its running runs as well as its queued ones, and the project sees the change at once.
+- Proposals an agent makes by applying a recipe are recorded as the agent's work, not as a person's edit.
+- A hosted agent run that fails before it starts now says so in the thread and updates live.
+- On shutdown the API stops picking up new background jobs straight away, so a job is no longer started only to be cut off.
+- Declined proposals, and proposals whose accepted version was deleted, no longer link to files that are gone.
+- A crop narrower than a thousandth of the frame is refused up front.
+- The MCP server gives up on a stalled API call instead of waiting for ever.
 - **Primary buttons in the dark theme failed contrast** (3.9:1). Their text is
   now dark on the terracotta fill (above 4.5:1), and the account menu's
   accessible name now includes the name it shows. Toasts use the theme's

@@ -22,9 +22,9 @@ export interface AccountExport {
 		content: string
 		createdAt: Date
 		resolved: boolean
-		imageVersionId: string
+		assetVersionId: string
 	}[]
-	reviews: { imageVersionId: string; decision: string; createdAt: Date }[]
+	reviews: { assetVersionId: string; decision: string; createdAt: Date }[]
 	notifications: { content: string; createdAt: Date; read: boolean }[]
 }
 
@@ -54,13 +54,13 @@ export const exportAccountData = async (
 					content: true,
 					createdAt: true,
 					resolved: true,
-					imageVersionId: true,
+					assetVersionId: true,
 				},
 				orderBy: { createdAt: "asc" },
 			}),
 			prisma.review.findMany({
 				where: { userId },
-				select: { imageVersionId: true, decision: true, createdAt: true },
+				select: { assetVersionId: true, decision: true, createdAt: true },
 			}),
 			prisma.notification.findMany({
 				where: { userId },
@@ -128,7 +128,7 @@ export const deleteAccount = async (
 	}
 
 	const assets = orphanedProjects.length
-		? await prisma.mediaAsset.findMany({
+		? await prisma.storedFile.findMany({
 				where: { projectId: { in: orphanedProjects } },
 				select: { storedPath: true },
 			})

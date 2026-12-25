@@ -18,23 +18,23 @@ const TIME_SYNC_INTERVAL_MS = 2000
 const viewersByVersion = new Map<string, Map<string, ViewerEntry>>()
 const lastSyncedAt = new Map<string, number>()
 
-const viewerKey = (imageVersionId: string): string =>
-	`viewers:${imageVersionId}`
+const viewerKey = (assetVersionId: string): string =>
+	`viewers:${assetVersionId}`
 
-const localRoom = (imageVersionId: string): Map<string, ViewerEntry> => {
-	let room = viewersByVersion.get(imageVersionId)
+const localRoom = (assetVersionId: string): Map<string, ViewerEntry> => {
+	let room = viewersByVersion.get(assetVersionId)
 	if (!room) {
 		room = new Map()
-		viewersByVersion.set(imageVersionId, room)
+		viewersByVersion.set(assetVersionId, room)
 	}
 	return room
 }
 
 const publish = async (
-	imageVersionId: string,
+	assetVersionId: string,
 	entry: ViewerEntry
 ): Promise<void> => {
-	const key = viewerKey(imageVersionId)
+	const key = viewerKey(assetVersionId)
 	await safeRedis.hSet(key, entry.socketId, JSON.stringify(entry))
 	await safeRedis.expire(key, VIEWER_TTL_SECONDS)
 }
@@ -49,54 +49,54 @@ const parseEntry = (raw: string | Buffer): ViewerEntry | null => {
 }
 
 export const addViewer = async (
-	imageVersionId: string,
+	assetVersionId: string,
 	socketId: string,
 	user: ViewerUser
 ): Promise<void> => {
 	const entry: ViewerEntry = { socketId, user, time: 0 }
-	localRoom(imageVersionId).set(socketId, entry)
+	localRoom(assetVersionId).set(socketId, entry)
 	lastSyncedAt.set(socketId, Date.now())
-	await publish(imageVersionId, entry)
+	await publish(assetVersionId, entry)
 }
 
 export const updateViewer = async (
-	imageVersionId: string,
+	assetVersionId: string,
 	socketId: string,
 	time: number
 ): Promise<boolean> => {
-	const entry = viewersByVersion.get(imageVersionId)?.get(socketId)
+	const entry = viewersByVersion.get(assetVersionId)?.get(socketId)
 	if (!entry) return false
 	entry.time = time
 
 	const syncedAt = lastSyncedAt.get(socketId) ?? 0
 	if (Date.now() - syncedAt >= TIME_SYNC_INTERVAL_MS) {
 		lastSyncedAt.set(socketId, Date.now())
-		await publish(imageVersionId, entry)
+		await publish(assetVersionId, entry)
 	}
 
 	return true
 }
 
 export const removeViewer = async (
-	imageVersionId: string,
+	assetVersionId: string,
 	socketId: string
 ): Promise<void> => {
-	const room = viewersByVersion.get(imageVersionId)
+	const room = viewersByVersion.get(assetVersionId)
 	if (room) {
 		room.delete(socketId)
-		if (room.size === 0) viewersByVersion.delete(imageVersionId)
+		if (room.size === 0) viewersByVersion.delete(assetVersionId)
 	}
 	lastSyncedAt.delete(socketId)
-	await safeRedis.hDel(viewerKey(imageVersionId), socketId)
+	await safeRedis.hDel(viewerKey(assetVersionId), socketId)
 }
 
 export const getViewers = async (
-	imageVersionId: string
+	assetVersionId: string
 ): Promise<ViewerEntry[]> => {
 	const local = Array.from(
-		viewersByVersion.get(imageVersionId)?.values() ?? []
+		viewersByVersion.get(assetVersionId)?.values() ?? []
 	)
-	const shared = await safeRedis.hVals(viewerKey(imageVersionId))
+	const shared = await safeRedis.hVals(viewerKey(assetVersionId))
 
 	const merged = new Map<string, ViewerEntry>()
 	for (const raw of shared) {
@@ -109,7 +109,7 @@ export const getViewers = async (
 }
 
 export const refreshViewerTtls = async (): Promise<void> => {
-	for (const imageVersionId of viewersByVersion.keys()) {
-		await safeRedis.expire(viewerKey(imageVersionId), VIEWER_TTL_SECONDS)
+	for (const assetVersionId of viewersByVersion.keys()) {
+		await safeRedis.expire(viewerKey(assetVersionId), VIEWER_TTL_SECONDS)
 	}
 }

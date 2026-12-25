@@ -4,11 +4,12 @@ import { useAuth } from "@/context/AuthContext"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useCallback } from "react"
 import { Button } from "@/components/ui/button"
-import { CreateProjectModal } from "@/components/CreateProjectModal"
-import { ProjectCard } from "@/components/ProjectCard"
-import { Header } from "@/components/Header"
+import { CreateProjectModal } from "@/features/projects/CreateProjectModal"
+import { ProjectCard } from "@/features/projects/ProjectCard"
+import { Header } from "@/features/shell/Header"
 import { Project } from "@/types"
-import { ProjectSettingsModal } from "@/components/ProjectSettingsModal"
+import { ProjectSettingsModal } from "@/features/projects/ProjectSettingsModal"
+import { AgentsModal } from "@/features/agents/AgentsModal"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
 import {
 	PlusIcon,
@@ -26,6 +27,7 @@ export default function DashboardPage() {
 	const [projects, setProjects] = useState<Project[]>([])
 	const [isCreateModalOpen, setCreateModalOpen] = useState(false)
 	const [projectToEdit, setProjectToEdit] = useState<Project | null>(null)
+	const [agentsProject, setAgentsProject] = useState<Project | null>(null)
 	const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
 	const [isDeleting, setIsDeleting] = useState(false)
 	const [isLoading, setIsLoading] = useState(true)
@@ -123,6 +125,7 @@ export default function DashboardPage() {
 									project={project}
 									onEdit={setProjectToEdit}
 									onDelete={setProjectToDelete}
+									onAgents={setAgentsProject}
 								/>
 							))}
 						</div>
@@ -134,7 +137,7 @@ export default function DashboardPage() {
 							<h2 className="mt-4 text-xl font-medium">No projects yet</h2>
 							<p className="mt-2 max-w-sm text-muted-foreground">
 								Get started by creating your first project to organize and
-								collaborate on your images.
+								collaborate on your files.
 							</p>
 							<Button className="mt-6" onClick={() => setCreateModalOpen(true)}>
 								<PlusIcon className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -158,6 +161,7 @@ export default function DashboardPage() {
 					setProjectToEdit(null)
 				}}
 			/>
+			<AgentsModal isOpen={!!agentsProject} onClose={() => setAgentsProject(null)} project={agentsProject} />
 			<ConfirmationModal
 				isOpen={!!projectToDelete}
 				onClose={() => setProjectToDelete(null)}

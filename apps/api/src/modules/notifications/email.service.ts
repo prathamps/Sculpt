@@ -65,14 +65,15 @@ export const sendEmail = async (input: SendEmailInput): Promise<void> => {
 	}
 }
 
+const assetIdOf = (fields: Record<string, unknown>): unknown =>
+	fields.assetId ?? fields.imageId
+
 const buildLink = (metadata?: JsonValue): string => {
 	if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
 		const fields = metadata as Record<string, unknown>
-		if (
-			typeof fields.projectId === "string" &&
-			typeof fields.imageId === "string"
-		) {
-			return `${FRONTEND_URL}/project/${fields.projectId}/image/${fields.imageId}`
+		const assetId = assetIdOf(fields)
+		if (typeof fields.projectId === "string" && typeof assetId === "string") {
+			return `${FRONTEND_URL}/project/${fields.projectId}/asset/${assetId}`
 		}
 		if (typeof fields.projectId === "string") {
 			return `${FRONTEND_URL}/project/${fields.projectId}`

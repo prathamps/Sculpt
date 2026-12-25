@@ -1,6 +1,6 @@
 # Architecture
 
-Sculpt is a monorepo: an Express API (`apps/api`), a Next.js frontend (`apps/web`) and an MCP server for AI assistants (`apps/mcp`). The API owns all business logic and data; the frontend and the MCP server are both clients of its REST API.
+Sculpt is a monorepo: an Express API (`apps/api`), a Next.js frontend (`apps/web`), an MCP server for AI assistants (`apps/mcp`) and a small CLI that runs local agents through Claude Code (`apps/agent-bridge`). The API owns all business logic and data; the frontend, the MCP server and the bridge are all clients of its REST API. A generated file-by-file map is in [codemap.md](codemap.md).
 
 ## Backend
 
@@ -11,7 +11,10 @@ apps/api/src/
 ├── modules/
 │   ├── auth/            # register/login/logout, OAuth, sessions, password reset, account
 │   ├── projects/        # projects, membership, roles, share links, invitations
-│   ├── media/           # images/videos/PDFs/3D models, versions, uploads, pipelines
+│   ├── media/           # assets (images/videos/PDFs/3D models), versions, uploads, pipelines
+│   ├── edits/           # quick-edit operations, renderers, proposals, recipes
+│   ├── agents/          # AI agents, runs, run tokens, hosted runner
+│   ├── folders/         # nested folders and moving assets
 │   ├── comments/        # threaded comments, likes, resolution
 │   ├── reviews/         # approval workflow (decisions, status, due dates)
 │   ├── search/          # cross-entity search scoped to the caller's projects
@@ -21,12 +24,14 @@ apps/api/src/
 │   ├── health/          # dependency-aware health probe
 │   ├── oauth/           # OAuth 2.1 authorization server, bearer auth, personal access tokens
 │   └── audit/           # audit log write + query service
+├── jobs/                # durable Postgres job queue and worker
 ├── storage/             # StoragePort + LocalStorage / S3Storage adapters
 ├── realtime/            # Socket.IO server (rooms, presence hooks)
 ├── middleware/          # auth guards, role authorization, validation, rate limits, uploads
 ├── lib/                 # prisma, redis, presence, config, tokens, cookies, logger, errors
 ├── app.ts               # express app wiring (routes, CORS, static uploads)
-└── index.ts             # entrypoint: http server + realtime attach
+├── index.ts             # entrypoint: http server + realtime attach (+ inline worker)
+└── worker.ts            # entrypoint for a separate job worker (WORKER_MODE=external)
 ```
 
 Within a module the flow is `*.routes.ts` (paths + auth, authorization and
@@ -37,17 +42,17 @@ no repository layer; Prisma is the data-access abstraction.
 ### Authorization is declared at the route
 
 `middleware/authorize.middleware.ts` resolves the owning project from whatever
-id a route carries (`projectId`, `imageId`, `versionId`, `commentId`), checks the
+id a route carries (`projectId`, `assetId`, `versionId`, `commentId`), checks the
 caller's role against a minimum, and publishes the resolved scope for the
 handler:
 
 ```ts
 router.post(
-	"/:imageId/versions",
-	requireProjectRole("EDITOR", projectIdFromImageParam("imageId")),
+	"/:assetId/versions",
+	requireProjectRole("EDITOR", projectIdFromAssetParam("assetId")),
 	discardStagedUploadsWhenRequestEnds,
 	upload.fields([...]),
-	imageController.uploadImageVersion
+	assetController.uploadAssetVersion
 )
 ```
 
@@ -55,6 +60,15 @@ Two properties matter. Authorization runs **before** multer, so an unauthorized
 request never writes bytes to disk. And handlers read the caller through
 `authorizedScope(res)`, which **throws** when the middleware is absent — a route
 added without a role check fails loudly instead of silently allowing everyone.
+
+### Iteration engine
+
+Quick edits render on the server into proposals that editors accept as new
+versions; agents people mention in comments look, reply and propose. Edits are
+recipes of typed operations defined once in `modules/edits/operations`, renders
+and hosted agents run as durable jobs in `src/jobs`, and agents act through
+REST with run tokens limited to reading, commenting and proposing. The full
+design is in [iteration-engine.md](iteration-engine.md).
 
 ### Sessions
 
@@ -127,7 +141,7 @@ adjustable tolerance (0.5% of the comparison's diagonal by default) stay
 neutral; larger ones ramp to red. Both models are compared in their own
 coordinates, so revisions exported from the same scene line up exactly.
 
-Side-by-side panes share a small sync channel (`lib/camera-link.ts`): model
+Side-by-side panes share a small sync channel (`features/compare/camera-link.ts`): model
 viewers publish camera moves, video players publish play, pause, seek and rate
 events, and each pane applies the others' events without re-broadcasting them.
 
@@ -207,7 +221,7 @@ instance that made it; other replicas converge within the TTL.
 always comes from that session — never from the client's payload. Clients join
 rooms per user (`user:<id>`), per project (`project:<id>` — every project the
 user belongs to is joined server-side on connect, and `joinProject` adds one
-joined later, membership-checked) and per image version (`imageVersion:<id>`, membership-checked); services emit
+joined later, membership-checked) and per image version (`assetVersion:<id>`, membership-checked); services emit
 domain events (`comment-updated`, `comment-deleted`, `review-updated`,
 `notification`, …) into those rooms.
 
@@ -219,7 +233,7 @@ Without Redis a single instance still works fully; the log says so at boot.
 ### Media delivery
 
 Stored media is served through `GET /uploads/:filename`, which authenticates
-the caller, maps the stored path to its project through the `MediaAsset` table (a
+the caller, maps the stored path to its project through the `StoredFile` table (a
 primary-key lookup), verifies membership, and then either streams from disk or —
 for S3 — redirects to a short-lived presigned URL. Removing someone from a
 project actually revokes their access to its files. The one exception is opting
@@ -292,24 +306,24 @@ reference ids, not comment text or email addresses.
 
 Next.js 15 App Router with React 19. Conventions:
 
-- `src/app/` — routes; `src/components/` — feature components; `src/components/ui/` — shadcn/ui primitives (Radix-based); `src/context/` — Auth, AdminAuth and Socket providers; `src/lib/` — utilities.
+- `src/app/` — routes; `src/features/<feature>/` — each domain's components, hooks and logic side by side (viewer, video, model, pdf, compare, comments, review, edits, agents, media, projects, account, auth, admin, shell), each with a short README; `src/components/` — shared components and `ui/` shadcn/ui primitives (Radix-based); `src/context/` — Auth and Socket providers; `src/lib/` — API client, errors and utilities.
 - Styling is Tailwind CSS v4 with the shadcn "new-york" preset; icons are lucide-react; toasts via sonner.
 - Media URLs go through `mediaUrl()` (`src/lib/utils.ts`), which passes absolute object-store URLs through and prefixes relative ones with the API origin.
 
 ## Data model
 
 PostgreSQL via Prisma (`apps/api/prisma/schema.prisma`): `User` →
-`ProjectMember` → `Project` → `Image` → `ImageVersion` → `Comment`
+`ProjectMember` → `Project` → `Asset` → `AssetVersion` → `Comment` (the `Asset` and `AssetVersion` models map to the original `Image` and `ImageVersion` tables)
 (self-referencing for threads) plus `CommentLike`, `Review`, `Notification`,
-`ShareLink`, `ProjectInvitation`, `MediaAsset`, `PasswordResetToken`,
+`ShareLink`, `ProjectInvitation`, `StoredFile`, `Proposal`, `Recipe`, `Agent`, `AgentRun`, `Job`, `PasswordResetToken`,
 `RevokedSession` and `AuditLog`. Media binaries live outside the database (disk or
-object store); rows store the URL, and `MediaAsset` maps each stored path back to
+object store); rows store the URL, and `StoredFile` maps each stored path back to
 its project so delivery can be authorized in one lookup.
 
 Every foreign key used on a read path is indexed. This is load-bearing: a July
-2025 migration dropped the indexes on `Comment`, `CommentLike`, `Image` and
-`ImageVersion` and nothing restored them, so project and comment views ran
-sequential scans until they were reinstated. `@@unique([imageId, versionNumber])`
+2025 migration dropped the indexes on `Comment`, `CommentLike`, `Asset` and
+`AssetVersion` and nothing restored them, so project and comment views ran
+sequential scans until they were reinstated. `@@unique([assetId, versionNumber])`
 makes concurrent version uploads a constraint violation the service retries,
 rather than silently duplicated version numbers.
 

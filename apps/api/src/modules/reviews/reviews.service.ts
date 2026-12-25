@@ -21,91 +21,91 @@ export const deriveReviewStatus = (
 
 const recalculateStatus = async (
 	tx: Prisma.TransactionClient,
-	imageVersionId: string
+	assetVersionId: string
 ): Promise<ReviewStatus> => {
 	const reviews = await tx.review.findMany({
-		where: { imageVersionId },
+		where: { assetVersionId },
 		select: { decision: true },
 	})
 	const reviewStatus = deriveReviewStatus(reviews.map((r) => r.decision))
 
-	await tx.imageVersion.update({
-		where: { id: imageVersionId },
+	await tx.assetVersion.update({
+		where: { id: assetVersionId },
 		data: { reviewStatus },
 	})
 
 	return reviewStatus
 }
 
-const announce = (imageVersionId: string, reviewStatus: ReviewStatus): void => {
-	io.to(`imageVersion:${imageVersionId}`).emit("review-updated", {
-		imageVersionId,
+const announce = (assetVersionId: string, reviewStatus: ReviewStatus): void => {
+	io.to(`assetVersion:${assetVersionId}`).emit("review-updated", {
+		assetVersionId,
 		reviewStatus,
 	})
 }
 
 export const recordDecision = async (input: {
-	imageVersionId: string
+	assetVersionId: string
 	userId: string
 	decision: ReviewDecision
 	note?: string | null
 }): Promise<{ reviewStatus: ReviewStatus }> => {
-	const version = await prisma.imageVersion.findUnique({
-		where: { id: input.imageVersionId },
+	const version = await prisma.assetVersion.findUnique({
+		where: { id: input.assetVersionId },
 		select: { id: true },
 	})
-	if (!version) throw new NotFoundError("Image version not found")
+	if (!version) throw new NotFoundError("Version not found")
 
 	const reviewStatus = await prisma.$transaction(async (tx) => {
 		await tx.review.upsert({
 			where: {
-				imageVersionId_userId: {
-					imageVersionId: input.imageVersionId,
+				assetVersionId_userId: {
+					assetVersionId: input.assetVersionId,
 					userId: input.userId,
 				},
 			},
 			update: { decision: input.decision, note: input.note ?? null },
 			create: {
-				imageVersionId: input.imageVersionId,
+				assetVersionId: input.assetVersionId,
 				userId: input.userId,
 				decision: input.decision,
 				note: input.note ?? null,
 			},
 		})
-		return recalculateStatus(tx, input.imageVersionId)
+		return recalculateStatus(tx, input.assetVersionId)
 	})
 
-	announce(input.imageVersionId, reviewStatus)
+	announce(input.assetVersionId, reviewStatus)
 	return { reviewStatus }
 }
 
 export const withdrawDecision = async (
-	imageVersionId: string,
+	assetVersionId: string,
 	userId: string
 ): Promise<{ reviewStatus: ReviewStatus }> => {
 	const reviewStatus = await prisma.$transaction(async (tx) => {
-		await tx.review.deleteMany({ where: { imageVersionId, userId } })
-		return recalculateStatus(tx, imageVersionId)
+		await tx.review.deleteMany({ where: { assetVersionId, userId } })
+		return recalculateStatus(tx, assetVersionId)
 	})
 
-	announce(imageVersionId, reviewStatus)
+	announce(assetVersionId, reviewStatus)
 	return { reviewStatus }
 }
 
-export const listDecisions = async (imageVersionId: string) => {
+export const listDecisions = async (assetVersionId: string) => {
 	const [version, reviews] = await Promise.all([
-		prisma.imageVersion.findUnique({
-			where: { id: imageVersionId },
+		prisma.assetVersion.findUnique({
+			where: { id: assetVersionId },
 			select: { reviewStatus: true, dueAt: true },
 		}),
 		prisma.review.findMany({
-			where: { imageVersionId },
+			where: { assetVersionId },
 			include: { user: REVIEWER_SELECT },
 			orderBy: { updatedAt: "desc" },
 		}),
 	])
 
-	if (!version) throw new NotFoundError("Image version not found")
+	if (!version) throw new NotFoundError("Version not found")
 
 	return {
 		reviewStatus: version.reviewStatus,
@@ -115,24 +115,24 @@ export const listDecisions = async (imageVersionId: string) => {
 }
 
 export const setDueDate = async (
-	imageVersionId: string,
+	assetVersionId: string,
 	dueAt: Date | null
 ): Promise<void> => {
-	await prisma.imageVersion.update({
-		where: { id: imageVersionId },
+	await prisma.assetVersion.update({
+		where: { id: assetVersionId },
 		data: { dueAt },
 	})
 
-	io.to(`imageVersion:${imageVersionId}`).emit("review-due-date-updated", {
-		imageVersionId,
+	io.to(`assetVersion:${assetVersionId}`).emit("review-due-date-updated", {
+		assetVersionId,
 		dueAt,
 	})
 }
 
 export const projectReviewSummary = async (projectId: string) => {
-	const grouped = await prisma.imageVersion.groupBy({
+	const grouped = await prisma.assetVersion.groupBy({
 		by: ["reviewStatus"],
-		where: { image: { projectId } },
+		where: { asset: { projectId } },
 		_count: { _all: true },
 	})
 

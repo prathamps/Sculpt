@@ -56,6 +56,15 @@ const nextConfig: NextConfig = {
 	async headers() {
 		return [{ source: "/:path*", headers: securityHeaders }]
 	},
+	async redirects() {
+		return [
+			{
+				source: "/project/:projectId/image/:assetId",
+				destination: "/project/:projectId/asset/:assetId",
+				permanent: true,
+			},
+		]
+	},
 	async rewrites() {
 		return [
 			{

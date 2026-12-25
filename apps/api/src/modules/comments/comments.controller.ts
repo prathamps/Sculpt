@@ -17,8 +17,8 @@ export const listComments = async (
 ): Promise<void> => {
 	try {
 		const { userId, role } = authorizedScope(res)
-		const comments = await commentsService.getCommentsByImageVersionId(
-			req.params.imageVersionId,
+		const comments = await commentsService.getCommentsByAssetVersionId(
+			req.params.assetVersionId,
 			userId,
 			role,
 			requestedPage(req.query)
@@ -49,7 +49,7 @@ export const createComment = async (
 
 		const comment = await commentsService.createComment({
 			content,
-			imageVersionId: req.params.imageVersionId,
+			assetVersionId: req.params.assetVersionId,
 			userId,
 			parentId: parentId || null,
 			annotation: annotation || null,
@@ -70,7 +70,7 @@ export const createComment = async (
 			actorId: userId,
 			metadata: {
 				projectId,
-				imageVersionId: req.params.imageVersionId,
+				assetVersionId: req.params.assetVersionId,
 				parentId: comment.parentId,
 				internal: comment.internal,
 			},
@@ -92,7 +92,7 @@ export const attachToComment = async (
 		if (files.length === 0) {
 			throw new ValidationError("Choose at least one file to attach")
 		}
-		const imageVersionId = await commentsService.versionIdOfComment(
+		const assetVersionId = await commentsService.versionIdOfComment(
 			req.params.commentId
 		)
 
@@ -112,7 +112,7 @@ export const attachToComment = async (
 		}
 
 		await recordProjectAssets(
-			stored.map((url) => ({ url, kind: "ATTACHMENT" as const, imageVersionId })),
+			stored.map((url) => ({ url, kind: "ATTACHMENT" as const, assetVersionId })),
 			projectId
 		)
 
@@ -209,10 +209,11 @@ export const toggleLike = async (
 	res: Response
 ): Promise<void> => {
 	try {
-		const { userId } = authorizedScope(res)
+		const { userId, role } = authorizedScope(res)
 		const result = await commentsService.toggleLike(
 			req.params.commentId,
-			userId
+			userId,
+			role
 		)
 		res.status(200).json(result)
 	} catch (error) {

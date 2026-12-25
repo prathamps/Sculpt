@@ -5,7 +5,7 @@ vi.mock("../../storage", () => ({
 	storage: { store: vi.fn(), remove: vi.fn() },
 }))
 vi.mock("../../lib/prisma", () => ({
-	prisma: { imageVersion: { findUnique: vi.fn() } },
+	prisma: { assetVersion: { findUnique: vi.fn() } },
 }))
 vi.mock("./media-access.service", () => ({
 	storedPathOf: (url: string) => url.split("/").pop(),
@@ -58,7 +58,7 @@ describe("serveMediaFile", () => {
 		vi.mocked(assetForStoredPath).mockResolvedValue({
 			projectId: "p1",
 			kind: "ORIGINAL",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 		})
 		const res = response()
 
@@ -80,7 +80,7 @@ describe("serveMediaFile", () => {
 		vi.mocked(assetForStoredPath).mockResolvedValue({
 			projectId: "p1",
 			kind: "THUMBNAIL",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 		})
 
 		await serveMediaFile(request(), response() as unknown as Response)
@@ -93,9 +93,9 @@ describe("serveMediaFile", () => {
 		vi.mocked(assetForStoredPath).mockResolvedValue({
 			projectId: "p1",
 			kind: "ORIGINAL",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 		})
-		vi.mocked(prisma.imageVersion.findUnique).mockResolvedValue({ proxyUrl: "uploads/proxy.mp4" } as never)
+		vi.mocked(prisma.assetVersion.findUnique).mockResolvedValue({ proxyUrl: "uploads/proxy.mp4" } as never)
 		const res = response()
 
 		await serveMediaFile(request(), res as unknown as Response)
@@ -109,9 +109,9 @@ describe("serveMediaFile", () => {
 		vi.mocked(assetForStoredPath).mockResolvedValue({
 			projectId: "p1",
 			kind: "ORIGINAL",
-			imageVersionId: "v1",
+			assetVersionId: "v1",
 		})
-		vi.mocked(prisma.imageVersion.findUnique).mockResolvedValue({ proxyUrl: null } as never)
+		vi.mocked(prisma.assetVersion.findUnique).mockResolvedValue({ proxyUrl: null } as never)
 		const res = response()
 
 		await serveMediaFile(request(), res as unknown as Response)

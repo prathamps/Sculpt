@@ -1,4 +1,6 @@
-import { createReadStream } from "fs"
+import { createReadStream, createWriteStream } from "fs"
+import { Readable } from "stream"
+import { pipeline } from "stream/promises"
 import fs from "fs/promises"
 import path from "path"
 import {
@@ -72,6 +74,16 @@ export class S3Storage implements StoragePort {
 		} catch (error) {
 			logger.error("Failed to remove object from storage", error, { key })
 		}
+	}
+
+	async copyToFile(url: string, destination: string): Promise<void> {
+		const key = this.keyFor(url)
+		if (!key) throw new Error("The file is not in this bucket")
+		const object = await this.client.send(
+			new GetObjectCommand({ Bucket: this.config.bucket, Key: key })
+		)
+		if (!(object.Body instanceof Readable)) throw new Error("The stored file has no readable body")
+		await pipeline(object.Body, createWriteStream(destination))
 	}
 
 	async temporaryReadUrl(

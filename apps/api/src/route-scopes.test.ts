@@ -100,9 +100,9 @@ describe("delegated access coverage", () => {
 	it("derives the scope from the route's minimum project role", () => {
 		expect(declaredScopesOf(find("GET", "/api/projects/:id"))).toContain("sculpt:read")
 		expect(
-			declaredScopesOf(find("POST", "/api/images/versions/:imageVersionId/comments"))
+			declaredScopesOf(find("POST", "/api/assets/versions/:assetVersionId/comments"))
 		).toContain("sculpt:feedback")
-		expect(declaredScopesOf(find("POST", "/api/projects/:projectId/images"))).toContain(
+		expect(declaredScopesOf(find("POST", "/api/projects/:projectId/assets"))).toContain(
 			"sculpt:content"
 		)
 		expect(declaredScopesOf(find("DELETE", "/api/projects/:id"))).toContain("sculpt:manage")

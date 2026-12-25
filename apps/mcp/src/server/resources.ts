@@ -48,7 +48,7 @@ export const registerResources = (server: McpServer, context: ToolContext): void
 			const [project, folders, media] = await Promise.all([
 				api.get(`/api/projects/${projectId}`),
 				api.get(`/api/projects/${projectId}/folders`),
-				api.get(`/api/projects/${projectId}/images`, { page: 1, pageSize: 200 }),
+				api.get(`/api/projects/${projectId}/assets`, { page: 1, pageSize: 200 }),
 			])
 			return jsonContents(uri, { project, folders, media })
 		}
@@ -61,9 +61,9 @@ export const registerResources = (server: McpServer, context: ToolContext): void
 		async (uri, variables) => {
 			const versionId = pathSegment(variable(variables.versionId))
 			const [version, comments, reviews] = await Promise.all([
-				api.get(`/api/images/versions/${versionId}`),
-				api.get(`/api/images/versions/${versionId}/comments`, { pageSize: 100 }),
-				api.get(`/api/images/versions/${versionId}/reviews`),
+				api.get(`/api/assets/versions/${versionId}`),
+				api.get(`/api/assets/versions/${versionId}/comments`, { pageSize: 100 }),
+				api.get(`/api/assets/versions/${versionId}/reviews`),
 			])
 			return jsonContents(uri, { version, comments, reviews })
 		}
@@ -75,7 +75,7 @@ export const registerResources = (server: McpServer, context: ToolContext): void
 		{ title: "Version preview", description: "The version as an image." },
 		async (uri, variables) => {
 			const version = await api.get<Version>(
-				`/api/images/versions/${pathSegment(variable(variables.versionId))}`
+				`/api/assets/versions/${pathSegment(variable(variables.versionId))}`
 			)
 			const preview = await fetchPreview(version, context)
 			if (!preview) return { contents: [] }

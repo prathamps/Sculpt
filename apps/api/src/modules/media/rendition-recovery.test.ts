@@ -15,7 +15,7 @@ vi.mock("../../storage", async () => {
 
 vi.mock("../../lib/prisma", () => ({
 	prisma: {
-		imageVersion: {
+		assetVersion: {
 			findMany: vi.fn(),
 			updateMany: vi.fn(),
 			count: vi.fn(),
@@ -61,8 +61,8 @@ beforeEach(async () => {
 	vi.clearAllMocks()
 	await fs.rm(processingRoot, { recursive: true, force: true })
 	await fs.mkdir(processingDir, { recursive: true })
-	mockedPrisma.imageVersion.updateMany.mockResolvedValue({ count: 0 } as never)
-	mockedPrisma.imageVersion.findMany.mockResolvedValue([] as never)
+	mockedPrisma.assetVersion.updateMany.mockResolvedValue({ count: 0 } as never)
+	mockedPrisma.assetVersion.findMany.mockResolvedValue([] as never)
 })
 
 describe("instance identity", () => {
@@ -83,7 +83,7 @@ describe("resumeOwnRenditionJobs", () => {
 		const imageSource = durableSourcePath("v-image", ".tiff")
 		await fs.writeFile(videoSource, "raw")
 		await fs.writeFile(imageSource, "raw")
-		mockedPrisma.imageVersion.findMany.mockResolvedValueOnce([
+		mockedPrisma.assetVersion.findMany.mockResolvedValueOnce([
 			{ id: "v-video", mediaType: "VIDEO", thumbnailUrl: null },
 			{ id: "v-image", mediaType: "IMAGE", thumbnailUrl: null },
 		] as never)
@@ -103,18 +103,18 @@ describe("resumeOwnRenditionJobs", () => {
 	})
 
 	it("fails jobs whose source is gone and tells viewers", async () => {
-		mockedPrisma.imageVersion.findMany
+		mockedPrisma.assetVersion.findMany
 			.mockResolvedValueOnce([
 				{ id: "v-lost", mediaType: "VIDEO", thumbnailUrl: "uploads/t.jpg" },
 			] as never)
 			.mockResolvedValueOnce([
-				{ id: "v-lost", imageId: "i1", proxyStatus: "FAILED" },
+				{ id: "v-lost", assetId: "i1", proxyStatus: "FAILED" },
 			] as never)
 
 		const result = await resumeOwnRenditionJobs()
 
 		expect(result).toEqual({ resumed: 0, failed: 1 })
-		expect(mockedPrisma.imageVersion.updateMany).toHaveBeenCalledWith({
+		expect(mockedPrisma.assetVersion.updateMany).toHaveBeenCalledWith({
 			where: { id: { in: ["v-lost"] }, proxyStatus: "PENDING" },
 			data: { proxyStatus: "FAILED" },
 		})
@@ -130,7 +130,7 @@ describe("resumeOwnRenditionJobs", () => {
 		const partialProxy = path.join(processingDir, "proxy-v1.mp4")
 		await fs.writeFile(source, "raw")
 		await fs.writeFile(partialProxy, "partial")
-		mockedPrisma.imageVersion.findMany.mockResolvedValueOnce([
+		mockedPrisma.assetVersion.findMany.mockResolvedValueOnce([
 			{ id: "v1", mediaType: "VIDEO", thumbnailUrl: null },
 		] as never)
 
@@ -147,7 +147,7 @@ describe("failStaleRenditionJobs", () => {
 
 		await failStaleRenditionJobs(now)
 
-		const query = mockedPrisma.imageVersion.findMany.mock.calls[0][0] as {
+		const query = mockedPrisma.assetVersion.findMany.mock.calls[0][0] as {
 			where: {
 				proxyStatus: string
 				updatedAt: { lt: Date }
@@ -169,7 +169,7 @@ describe("removeAbandonedInstanceDirs", () => {
 		const busy = path.join(processingRoot, "busy-instance")
 		await fs.mkdir(abandoned, { recursive: true })
 		await fs.mkdir(busy, { recursive: true })
-		mockedPrisma.imageVersion.count.mockImplementation((async (args: {
+		mockedPrisma.assetVersion.count.mockImplementation((async (args: {
 			where: { proxyOwner: string }
 		}) => (args.where.proxyOwner === "busy-instance" ? 1 : 0)) as never)
 
@@ -186,7 +186,7 @@ describe("removeAbandonedInstanceDirs", () => {
 	it("leaves recently touched scratch space alone", async () => {
 		const fresh = path.join(processingRoot, "fresh-instance")
 		await fs.mkdir(fresh, { recursive: true })
-		mockedPrisma.imageVersion.count.mockResolvedValue(0 as never)
+		mockedPrisma.assetVersion.count.mockResolvedValue(0 as never)
 
 		expect(await removeAbandonedInstanceDirs(Date.now())).toBe(0)
 		expect(await exists(fresh)).toBe(true)

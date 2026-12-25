@@ -1,5 +1,5 @@
-import { AdminLayout } from "@/components/AdminLayout"
-import { AdminUserManagement } from "@/components/AdminUserManagement"
+import { AdminLayout } from "@/features/admin/AdminLayout"
+import { AdminUserManagement } from "@/features/admin/AdminUserManagement"
 
 export default function AdminUsersPage() {
 	return (

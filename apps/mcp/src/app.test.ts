@@ -138,6 +138,25 @@ describe("MCP HTTP endpoint", () => {
 		expect(response.status).toBe(401)
 	})
 
+	it("limits how often one address may call, before it looks at the token", async () => {
+		const limited = http.createServer(
+			createMcpApp({ config: { ...config, requestsPerMinute: 2 }, resolver })
+		)
+		await new Promise<void>((resolve) => limited.listen(0, "127.0.0.1", resolve))
+		const url = `http://127.0.0.1:${(limited.address() as AddressInfo).port}/mcp`
+		const call = () => fetch(url, { method: "POST", headers: { Authorization: "Bearer forged" } })
+
+		try {
+			expect((await call()).status).toBe(401)
+			expect((await call()).status).toBe(401)
+			const refused = await call()
+			expect(refused.status).toBe(429)
+			expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0)
+		} finally {
+			await new Promise<void>((resolve) => limited.close(() => resolve()))
+		}
+	})
+
 	it("is stateless, so GET streams are refused", async () => {
 		const response = await fetch(`${base}/mcp`, { headers: { Authorization: "Bearer read-token" } })
 		expect(response.status).toBe(405)

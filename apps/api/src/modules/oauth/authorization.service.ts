@@ -1,6 +1,6 @@
 import jwt from "jsonwebtoken"
 import { randomUUID } from "crypto"
-import { Prisma } from "@prisma/client"
+import { OAuthClientKind, Prisma } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
 import { jwtSecret } from "../../lib/config"
 import { ValidationError } from "../../lib/errors"
@@ -29,7 +29,13 @@ import {
 	parseScopeString,
 } from "./scopes"
 import { describeClientIdentity } from "./client-identity"
-import { coversScopes, findActiveGrant, hostOfRedirect, recordConsent } from "./grants.service"
+import {
+	clientHasRecordedConsent,
+	coversScopes,
+	findActiveGrant,
+	hostOfRedirect,
+	recordConsent,
+} from "./grants.service"
 import { generateSecret, hashSecret } from "./secrets"
 
 const AUTHORIZATION_REQUEST_TYPE = "oauth_authorization_request"
@@ -98,6 +104,20 @@ const redirectError = (
 	}),
 })
 
+const opensCustomScheme = (redirectUri: string): boolean => {
+	const scheme = new URL(redirectUri).protocol
+	return scheme !== "https:" && scheme !== "http:"
+}
+
+const mayReceiveErrorsBeforeSignIn = async (
+	client: ResolvedClient,
+	redirectUri: string
+): Promise<boolean> =>
+	!opensCustomScheme(redirectUri) ||
+	client.verified ||
+	client.kind === OAuthClientKind.FIRST_PARTY ||
+	(await clientHasRecordedConsent(client.id))
+
 const chosenRedirectUri = (client: ResolvedClient, presented: string | undefined): string | null => {
 	if (presented) return isRegisteredRedirect(client.redirectUris, presented) ? presented : null
 	return client.redirectUris.length === 1 ? (client.redirectUris[0] ?? null) : null
@@ -161,12 +181,15 @@ export const beginAuthorization = async (
 	const redirectUri = chosenRedirectUri(client, single(query.redirect_uri))
 	if (!redirectUri) return fatal("redirect_uri_mismatch")
 
-	const state = single(query.state) ?? null
-	if (state && state.length > MAX_STATE_LENGTH) {
-		return redirectError(redirectUri, null, "invalid_request", "state is too long.")
-	}
-	const fail = (error: string, description: string) =>
-		redirectError(redirectUri, state, error, description)
+	const rawState = single(query.state) ?? null
+	const stateIsTooLong = !!rawState && rawState.length > MAX_STATE_LENGTH
+	const state = stateIsTooLong ? null : rawState
+	const fail = async (error: string, description: string): Promise<AuthorizationOutcome> =>
+		(await mayReceiveErrorsBeforeSignIn(client, redirectUri))
+			? redirectError(redirectUri, state, error, description)
+			: fatal("invalid_request")
+
+	if (stateIsTooLong) return fail("invalid_request", "state is too long.")
 
 	if (single(query.response_type) !== "code") {
 		return fail("unsupported_response_type", 'response_type must be "code".')

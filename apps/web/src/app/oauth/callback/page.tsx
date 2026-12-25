@@ -4,8 +4,8 @@ import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 import { safeDestination, useAuth } from "@/context/AuthContext"
-import { authToasts } from "@/lib/auth-toasts"
-import { takeRememberedDestination } from "@/lib/sign-in-destination"
+import { authToasts } from "@/features/auth/auth-toasts"
+import { takeRememberedDestination } from "@/features/auth/sign-in-destination"
 
 const SESSION_HYDRATION_FALLBACK_MS = 2500
 

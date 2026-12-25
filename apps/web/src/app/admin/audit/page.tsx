@@ -1,5 +1,5 @@
-import { AdminLayout } from "@/components/AdminLayout"
-import { AdminAuditLog } from "@/components/AdminAuditLog"
+import { AdminLayout } from "@/features/admin/AdminLayout"
+import { AdminAuditLog } from "@/features/admin/AdminAuditLog"
 
 export default function AdminAuditPage() {
 	return (

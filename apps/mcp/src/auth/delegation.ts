@@ -57,6 +57,8 @@ const basicAuthorization = (config: McpConfig): string =>
 		`${encodeURIComponent(config.clientId)}:${encodeURIComponent(config.clientSecret)}`
 	).toString("base64")}`
 
+const AUTHORIZATION_TIMEOUT_MS = 15000
+
 const postForm = async (config: McpConfig, path: string, form: Record<string, string>) =>
 	fetch(`${config.apiUrl}${path}`, {
 		method: "POST",
@@ -66,6 +68,7 @@ const postForm = async (config: McpConfig, path: string, form: Record<string, st
 			Accept: "application/json",
 		},
 		body: new URLSearchParams(form),
+		signal: AbortSignal.timeout(AUTHORIZATION_TIMEOUT_MS),
 	})
 
 interface ExchangeResponse {

@@ -25,15 +25,15 @@ const ITEM_SELECT = {
 	annotation: true,
 	createdAt: true,
 	user: PERSON_SELECT,
-	imageVersion: { select: { id: true, versionName: true, versionNumber: true } },
+	assetVersion: { select: { id: true, versionName: true, versionNumber: true } },
 	revisionChecks: {
 		orderBy: { updatedAt: "desc" },
 		select: {
 			status: true,
-			imageVersionId: true,
+			assetVersionId: true,
 			updatedAt: true,
 			user: PERSON_SELECT,
-			imageVersion: { select: { versionNumber: true, versionName: true } },
+			assetVersion: { select: { versionNumber: true, versionName: true } },
 		},
 	},
 } satisfies Prisma.CommentSelect
@@ -48,9 +48,9 @@ export interface RevisionCheckSummary {
 }
 
 const versionOf = async (versionId: string) => {
-	const version = await prisma.imageVersion.findUnique({
+	const version = await prisma.assetVersion.findUnique({
 		where: { id: versionId },
-		select: { id: true, imageId: true, versionNumber: true },
+		select: { id: true, assetId: true, versionNumber: true },
 	})
 	if (!version) throw new NotFoundError("Version not found")
 	return version
@@ -61,11 +61,11 @@ export const toChecklistItem = (
 	versionId: string,
 	versionNumber: number
 ) => {
-	const check = row.revisionChecks.find((entry) => entry.imageVersionId === versionId) ?? null
+	const check = row.revisionChecks.find((entry) => entry.assetVersionId === versionId) ?? null
 	const earlierFlag =
 		row.revisionChecks.find(
 			(entry) =>
-				entry.status === "NOT_FIXED" && entry.imageVersion.versionNumber < versionNumber
+				entry.status === "NOT_FIXED" && entry.assetVersion.versionNumber < versionNumber
 		) ?? null
 	return {
 		commentId: row.id,
@@ -74,7 +74,7 @@ export const toChecklistItem = (
 		createdAt: row.createdAt,
 		internal: row.internal,
 		resolved: row.resolved,
-		fromVersion: row.imageVersion,
+		fromVersion: row.assetVersion,
 		timestamp: row.timestamp,
 		timestampEnd: row.timestampEnd,
 		page: row.page,
@@ -86,8 +86,8 @@ export const toChecklistItem = (
 			checkedAt: check.updatedAt,
 		},
 		stillOpenOn: earlierFlag && {
-			versionNumber: earlierFlag.imageVersion.versionNumber,
-			versionName: earlierFlag.imageVersion.versionName,
+			versionNumber: earlierFlag.assetVersion.versionNumber,
+			versionName: earlierFlag.assetVersion.versionName,
 		},
 	}
 }
@@ -108,17 +108,17 @@ export const getRevisionChecklist = async (
 	const rows = await prisma.comment.findMany({
 		where: {
 			parentId: null,
-			imageVersion: {
-				imageId: version.imageId,
+			assetVersion: {
+				assetId: version.assetId,
 				versionNumber: { lt: version.versionNumber },
 			},
 			...(canSeeInternalComments(role) ? {} : { internal: false }),
 			OR: [
 				{ resolved: false },
-				{ revisionChecks: { some: { imageVersionId: versionId } } },
+				{ revisionChecks: { some: { assetVersionId: versionId } } },
 			],
 		},
-		orderBy: [{ imageVersion: { versionNumber: "asc" } }, { createdAt: "asc" }],
+		orderBy: [{ assetVersion: { versionNumber: "asc" } }, { createdAt: "asc" }],
 		take: MAX_CHECKLIST_ITEMS,
 		select: ITEM_SELECT,
 	})
@@ -145,14 +145,14 @@ const carriedComment = async (
 			resolved: true,
 			internal: true,
 			parentId: true,
-			imageVersion: { select: { imageId: true, versionNumber: true } },
+			assetVersion: { select: { assetId: true, versionNumber: true } },
 		},
 	})
 	const isCarried =
 		!!comment &&
 		comment.parentId === null &&
-		comment.imageVersion.imageId === version.imageId &&
-		comment.imageVersion.versionNumber < version.versionNumber &&
+		comment.assetVersion.assetId === version.assetId &&
+		comment.assetVersion.versionNumber < version.versionNumber &&
 		(!comment.internal || canSeeInternalComments(role))
 	if (!isCarried || !comment) {
 		throw new NotFoundError("That feedback is not on an earlier version of this file")
@@ -170,7 +170,7 @@ const mayConfirmFix = (
 ): boolean => comment.userId === userId || roleMeets(role, "EDITOR")
 
 const announce = (versionId: string, commentId: string) =>
-	io.to(`imageVersion:${versionId}`).emit("revision-check-updated", { versionId, commentId })
+	io.to(`assetVersion:${versionId}`).emit("revision-check-updated", { versionId, commentId })
 
 export const recordRevisionCheck = async (input: {
 	versionId: string
@@ -186,7 +186,7 @@ export const recordRevisionCheck = async (input: {
 		)
 	}
 
-	const key = { commentId_imageVersionId: { commentId: comment.id, imageVersionId: input.versionId } }
+	const key = { commentId_assetVersionId: { commentId: comment.id, assetVersionId: input.versionId } }
 
 	const outcome = await prisma.$transaction(async (tx) => {
 		await lockComment(tx, comment.id)
@@ -209,7 +209,7 @@ export const recordRevisionCheck = async (input: {
 			where: key,
 			create: {
 				commentId: comment.id,
-				imageVersionId: input.versionId,
+				assetVersionId: input.versionId,
 				userId: input.userId,
 				status: input.status,
 				resolvedComment: resolvesNow,
@@ -244,7 +244,7 @@ export const clearRevisionCheck = async (input: {
 	role: ProjectRole | null
 }) => {
 	const comment = await carriedComment(input.versionId, input.commentId, input.role)
-	const key = { commentId_imageVersionId: { commentId: comment.id, imageVersionId: input.versionId } }
+	const key = { commentId_assetVersionId: { commentId: comment.id, assetVersionId: input.versionId } }
 
 	const cleared = await prisma.$transaction(async (tx) => {
 		await lockComment(tx, comment.id)

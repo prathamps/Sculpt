@@ -96,6 +96,17 @@ export type AuditAction =
 	| "admin.oauth_clients_viewed"
 	| "personal_access_token.created"
 	| "personal_access_token.revoked"
+	| "proposal.created"
+	| "proposal.accepted"
+	| "proposal.declined"
+	| "recipe.saved"
+	| "recipe.deleted"
+	| "recipe.applied"
+	| "agent.created"
+	| "agent.updated"
+	| "agent.disabled"
+	| "agent.run_requested"
+	| "agent.run_cancelled"
 
 export interface AuditEntry {
 	action: AuditAction

@@ -4,11 +4,11 @@ import userRoutes from "./modules/auth/users.routes"
 import projectRoutes from "./modules/projects/projects.routes"
 import shareRoutes from "./modules/projects/share.routes"
 import invitationRoutes from "./modules/projects/invitations.routes"
-import { imageRouter, projectImagesRouter } from "./modules/media/images.routes"
+import { assetRouter, projectAssetsRouter } from "./modules/media/assets.routes"
 import commentsRouter from "./modules/comments/comments.routes"
 import {
 	projectFoldersRouter,
-	projectImageFolderRouter,
+	projectAssetFolderRouter,
 } from "./modules/folders/folders.routes"
 import {
 	projectReviewRouter,
@@ -19,6 +19,14 @@ import exportRoutes from "./modules/export/export.routes"
 import resumableUploadRoutes from "./modules/media/resumable-upload.routes"
 import adminRoutes from "./modules/admin/admin.routes"
 import searchRoutes from "./modules/search/search.routes"
+import {
+	operationsRouter,
+	projectProposalRouter,
+	projectRecipeRouter,
+	proposalRouter,
+	versionProposalRouter,
+} from "./modules/edits/edits.routes"
+import { agentRunRouter, projectAgentRouter } from "./modules/agents/agents.routes"
 import { consentRouter, oauthPublicRouter } from "./modules/oauth/oauth.routes"
 
 export interface RouterMount {
@@ -34,16 +42,23 @@ export const ROUTER_MOUNTS: RouterMount[] = [
 	{ router: projectRoutes, prefix: "/api/projects" },
 	{ router: shareRoutes, prefix: "/api/share" },
 	{ router: invitationRoutes, prefix: "/api/invitations" },
-	{ router: imageRouter, prefix: "/api/images" },
-	{ router: commentsRouter, prefix: "/api/images" },
-	{ router: versionReviewRouter, prefix: "/api/images" },
-	{ router: projectImagesRouter, prefix: "/api/projects/:projectId/images" },
+	{ router: assetRouter, prefix: "/api/assets" },
+	{ router: commentsRouter, prefix: "/api/assets" },
+	{ router: versionReviewRouter, prefix: "/api/assets" },
+	{ router: versionProposalRouter, prefix: "/api/assets" },
+	{ router: projectAssetsRouter, prefix: "/api/projects/:projectId/assets" },
 	{
-		router: projectImageFolderRouter,
-		prefix: "/api/projects/:projectId/images",
+		router: projectAssetFolderRouter,
+		prefix: "/api/projects/:projectId/assets",
 	},
 	{ router: projectFoldersRouter, prefix: "/api/projects/:projectId/folders" },
 	{ router: projectReviewRouter, prefix: "/api/projects/:projectId/reviews" },
+	{ router: projectProposalRouter, prefix: "/api/projects/:projectId/proposals" },
+	{ router: proposalRouter, prefix: "/api/proposals" },
+	{ router: projectRecipeRouter, prefix: "/api/projects/:projectId/recipes" },
+	{ router: operationsRouter, prefix: "/api/edit-operations" },
+	{ router: projectAgentRouter, prefix: "/api/projects/:projectId/agents" },
+	{ router: agentRunRouter, prefix: "/api/agent-runs" },
 	{ router: notificationRoutes, prefix: "/api/notifications" },
 	{ router: exportRoutes, prefix: "/api/export" },
 	{ router: resumableUploadRoutes, prefix: "/api/uploads" },

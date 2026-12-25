@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest"
 
 vi.mock("../modules/projects/access", () => ({
 	getMemberRole: vi.fn(),
-	getImageProjectId: vi.fn(),
+	getAssetProjectId: vi.fn(),
 	getVersionProjectId: vi.fn(),
 	getCommentProjectId: vi.fn(),
 	roleMeets: vi.fn(),
@@ -16,15 +16,16 @@ import { Request, Response } from "express"
 import { recordAuditOnce } from "../modules/audit/audit.service"
 import {
 	getCommentProjectId,
-	getImageProjectId,
+	getAssetProjectId,
 	getMemberRole,
 	getVersionProjectId,
 	roleMeets,
 } from "../modules/projects/access"
 import {
 	authorizedScope,
+	humansOnly,
 	projectIdFromCommentParam,
-	projectIdFromImageParam,
+	projectIdFromAssetParam,
 	projectIdFromParam,
 	projectIdFromVersionParam,
 	requireProjectRole,
@@ -32,7 +33,7 @@ import {
 
 const mocked = vi.mocked({
 	getMemberRole,
-	getImageProjectId,
+	getAssetProjectId,
 	getVersionProjectId,
 	getCommentProjectId,
 	roleMeets,
@@ -175,13 +176,13 @@ describe("requireProjectRole", () => {
 
 describe("project id resolvers", () => {
 	it("resolves a project through an image id", async () => {
-		mocked.getImageProjectId.mockResolvedValue("p-from-image")
+		mocked.getAssetProjectId.mockResolvedValue("p-from-image")
 
-		const resolved = await projectIdFromImageParam("id")(
+		const resolved = await projectIdFromAssetParam("id")(
 			fakeRequest({ id: "img1" }, "u1")
 		)
 
-		expect(mocked.getImageProjectId).toHaveBeenCalledWith("img1")
+		expect(mocked.getAssetProjectId).toHaveBeenCalledWith("img1")
 		expect(resolved).toBe("p-from-image")
 	})
 
@@ -211,5 +212,27 @@ describe("authorizedScope", () => {
 		expect(() => authorizedScope(fakeResponse())).toThrow(
 			/requireProjectRole/
 		)
+	})
+})
+
+describe("humansOnly", () => {
+	const attempt = (req: Partial<Request>) => {
+		const res = { status: vi.fn().mockReturnThis(), json: vi.fn() } as unknown as Response
+		const next = vi.fn()
+		humansOnly(req as Request, res, next)
+		return { res, next }
+	}
+
+	it("lets a signed-in person through", () => {
+		const { next } = attempt({ user: { id: "u1", kind: "HUMAN" } as never, auth: { method: "session" } as never })
+
+		expect(next).toHaveBeenCalled()
+	})
+
+	it("stops an agent's run token from recording a decision", () => {
+		const { res, next } = attempt({ user: { id: "agent", kind: "AGENT" } as never, auth: { method: "agent_run" } as never })
+
+		expect(next).not.toHaveBeenCalled()
+		expect(res.status).toHaveBeenCalledWith(403)
 	})
 })

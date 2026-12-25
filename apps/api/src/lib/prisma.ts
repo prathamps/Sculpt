@@ -4,7 +4,7 @@ const createPrismaClientOmittingPrivateColumns = () =>
 	new PrismaClient({
 		omit: {
 			user: { password: true, totpSecret: true, totpPendingSecret: true },
-			imageVersion: { proxyOwner: true },
+			assetVersion: { proxyOwner: true },
 		},
 	})
 

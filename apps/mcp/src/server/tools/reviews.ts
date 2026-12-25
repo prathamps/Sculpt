@@ -3,9 +3,9 @@ import { defineTool } from "../tool-kit.js"
 import { idOf, pathSegment } from "../inputs.js"
 import { SculptApiError } from "../../sculpt/api-client.js"
 
-const reviews = (versionId: string) => `/api/images/versions/${pathSegment(versionId)}/reviews`
+const reviews = (versionId: string) => `/api/assets/versions/${pathSegment(versionId)}/reviews`
 const revisionCheck = (versionId: string) =>
-	`/api/images/versions/${pathSegment(versionId)}/revision-check`
+	`/api/assets/versions/${pathSegment(versionId)}/revision-check`
 
 export const reviewTools = [
 	defineTool({
@@ -106,7 +106,7 @@ export const reviewTools = [
 		},
 		run: async ({ versionId, dueAt }, { api }) => ({
 			summary: dueAt ? `Due ${dueAt}.` : "Due date cleared.",
-			data: await api.patch(`/api/images/versions/${pathSegment(versionId)}/due-date`, { dueAt }),
+			data: await api.patch(`/api/assets/versions/${pathSegment(versionId)}/due-date`, { dueAt }),
 		}),
 	}),
 ]

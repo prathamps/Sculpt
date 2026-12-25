@@ -7,6 +7,12 @@ describe("two-factor request validation", () => {
 		expect(secondFactorSchema.safeParse({ code: " 042917 " }).success).toBe(true)
 	})
 
+	it("carries the current password along when two-factor is turned on", () => {
+		const parsed = enableMfaSchema.safeParse({ code: "123456", password: "hunter22" })
+
+		expect(parsed.success && parsed.data.password).toBe("hunter22")
+	})
+
 	it("rejects codes that are not six digits", () => {
 		expect(enableMfaSchema.safeParse({ code: "12345" }).success).toBe(false)
 		expect(enableMfaSchema.safeParse({ code: "12345a" }).success).toBe(false)

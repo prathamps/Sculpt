@@ -4,7 +4,7 @@ const emitMock = vi.fn()
 
 vi.mock("../../lib/prisma", () => {
 	const prisma = {
-		imageVersion: { findUnique: vi.fn() },
+		assetVersion: { findUnique: vi.fn() },
 		comment: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
 		revisionCheck: { findUnique: vi.fn(), upsert: vi.fn(), delete: vi.fn() },
 		$executeRaw: vi.fn(),
@@ -39,21 +39,21 @@ const mockedAnnounce = vi.mocked(announceCommentUpdated)
 const resolutionWrites = () =>
 	mocked.comment.update.mock.calls.map(([args]) => (args as { data: { resolved: boolean } }).data.resolved)
 
-const currentVersion = { id: "v3", imageId: "img", versionNumber: 3 }
+const currentVersion = { id: "v3", assetId: "img", versionNumber: 3 }
 const earlierComment = (overrides: Record<string, unknown> = {}) => ({
 	id: "c1",
 	userId: "author",
 	resolved: false,
 	internal: false,
 	parentId: null,
-	imageVersion: { imageId: "img", versionNumber: 1 },
+	assetVersion: { assetId: "img", versionNumber: 1 },
 	...overrides,
 })
 
 beforeEach(() => {
 	vi.clearAllMocks()
 	mocked.$transaction.mockImplementation((async (work: (tx: typeof mocked) => unknown) => work(mocked)) as never)
-	mocked.imageVersion.findUnique.mockResolvedValue(currentVersion as never)
+	mocked.assetVersion.findUnique.mockResolvedValue(currentVersion as never)
 	mocked.comment.findUnique.mockImplementation((async (args: { select?: Record<string, unknown> }) =>
 		args.select && Object.keys(args.select).length === 1 ? { resolved: currentResolved } : earlierComment({ resolved: currentResolved })) as never)
 	mocked.revisionCheck.findUnique.mockResolvedValue(null)
@@ -81,9 +81,9 @@ describe("getRevisionChecklist", () => {
 		const where = mocked.comment.findMany.mock.calls[0][0]?.where
 		expect(where).toMatchObject({
 			parentId: null,
-			imageVersion: { imageId: "img", versionNumber: { lt: 3 } },
+			assetVersion: { assetId: "img", versionNumber: { lt: 3 } },
 			internal: false,
-			OR: [{ resolved: false }, { revisionChecks: { some: { imageVersionId: "v3" } } }],
+			OR: [{ resolved: false }, { revisionChecks: { some: { assetVersionId: "v3" } } }],
 		})
 	})
 
@@ -110,14 +110,14 @@ describe("toChecklistItem", () => {
 		annotation: null,
 		createdAt: new Date(),
 		user: { id: "author", name: "Ada", email: "ada@example.com", avatarUrl: null },
-		imageVersion: { id: "v1", versionName: "Version 1", versionNumber: 1 },
+		assetVersion: { id: "v1", versionName: "Version 1", versionNumber: 1 },
 		revisionChecks: [
 			{
 				status: "NOT_FIXED",
-				imageVersionId: "v2",
+				assetVersionId: "v2",
 				updatedAt: new Date(),
 				user: { id: "bo", name: "Bo", email: "bo@example.com", avatarUrl: null },
-				imageVersion: { versionNumber: 2, versionName: "Version 2" },
+				assetVersion: { versionNumber: 2, versionName: "Version 2" },
 			},
 		],
 	}
@@ -158,7 +158,7 @@ describe("recordRevisionCheck", () => {
 				create: expect.objectContaining({ status: "FIXED", resolvedComment: true }),
 			})
 		)
-		expect(io.to).toHaveBeenCalledWith("imageVersion:v3")
+		expect(io.to).toHaveBeenCalledWith("assetVersion:v3")
 		expect(emitMock).toHaveBeenCalledWith("revision-check-updated", { versionId: "v3", commentId: "c1" })
 	})
 
@@ -229,12 +229,12 @@ describe("recordRevisionCheck", () => {
 
 	it("only checks feedback from an earlier version of the same file", async () => {
 		mocked.comment.findUnique.mockResolvedValue(
-			earlierComment({ imageVersion: { imageId: "other", versionNumber: 1 } }) as never
+			earlierComment({ assetVersion: { assetId: "other", versionNumber: 1 } }) as never
 		)
 		await expect(record()).rejects.toThrow(/earlier version/)
 
 		mocked.comment.findUnique.mockResolvedValue(
-			earlierComment({ imageVersion: { imageId: "img", versionNumber: 3 } }) as never
+			earlierComment({ assetVersion: { assetId: "img", versionNumber: 3 } }) as never
 		)
 		await expect(record()).rejects.toThrow(/earlier version/)
 	})

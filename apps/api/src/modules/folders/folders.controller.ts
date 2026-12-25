@@ -3,6 +3,7 @@ import * as folderService from "./folders.service"
 import { authorizedScope } from "../../middleware/authorize.middleware"
 import { respondWithError } from "../../lib/http"
 import { recordAudit, requestIp } from "../audit/audit.service"
+import { AuditTarget } from "../audit/audit-targets"
 
 export const listFolders = async (
 	req: Request,
@@ -125,14 +126,14 @@ export const deleteFolder = async (
 	}
 }
 
-export const moveImages = async (
+export const moveAssets = async (
 	req: Request,
 	res: Response
 ): Promise<void> => {
 	try {
 		const { projectId, userId } = authorizedScope(res)
-		const moved = await folderService.moveImagesToFolder(
-			req.body.imageIds,
+		const moved = await folderService.moveAssetsToFolder(
+			req.body.assetIds,
 			projectId,
 			req.body.folderId ?? null
 		)
@@ -142,38 +143,38 @@ export const moveImages = async (
 			targetId: projectId,
 			actorId: userId,
 			metadata: {
-				imageIds: req.body.imageIds,
+				assetIds: req.body.assetIds,
 				folderId: req.body.folderId ?? null,
 			},
 			ipAddress: requestIp(req),
 		})
 		res.status(200).json({ moved })
 	} catch (error) {
-		respondWithError(res, error, "move images")
+		respondWithError(res, error, "move files")
 	}
 }
 
-export const moveImage = async (
+export const moveAsset = async (
 	req: Request,
 	res: Response
 ): Promise<void> => {
 	try {
 		const { projectId, userId } = authorizedScope(res)
-		await folderService.moveImageToFolder(
-			req.params.imageId,
+		await folderService.moveAssetToFolder(
+			req.params.assetId,
 			projectId,
 			req.body.folderId ?? null
 		)
 		await recordAudit({
 			action: "media.moved",
-			targetType: "image",
-			targetId: req.params.imageId,
+			targetType: AuditTarget.asset,
+			targetId: req.params.assetId,
 			actorId: userId,
 			metadata: { folderId: req.body.folderId ?? null, projectId },
 			ipAddress: requestIp(req),
 		})
 		res.status(204).send()
 	} catch (error) {
-		respondWithError(res, error, "move image")
+		respondWithError(res, error, "move file")
 	}
 }

@@ -9,7 +9,7 @@ vi.mock("../../lib/prisma", () => ({
 			update: vi.fn(),
 			delete: vi.fn(),
 		},
-		image: {
+		asset: {
 			findFirst: vi.fn(),
 			findMany: vi.fn(),
 			update: vi.fn(),
@@ -24,8 +24,8 @@ import {
 	createFolder,
 	folderPath,
 	moveFolder,
-	moveImageToFolder,
-	moveImagesToFolder,
+	moveAssetToFolder,
+	moveAssetsToFolder,
 	renameFolder,
 } from "./folders.service"
 
@@ -172,56 +172,56 @@ describe("renameFolder", () => {
 	})
 })
 
-describe("moveImageToFolder", () => {
+describe("moveAssetToFolder", () => {
 	it("refuses an image that is not in the project", async () => {
-		mocked.image.findMany.mockResolvedValue([] as never)
+		mocked.asset.findMany.mockResolvedValue([] as never)
 
 		await expect(
-			moveImageToFolder("img1", "p1", null)
+			moveAssetToFolder("img1", "p1", null)
 		).rejects.toBeInstanceOf(NotFoundError)
-		expect(mocked.image.updateMany).not.toHaveBeenCalled()
+		expect(mocked.asset.updateMany).not.toHaveBeenCalled()
 	})
 
 	it("refuses a destination folder from another project", async () => {
-		mocked.image.findMany.mockResolvedValue([{ id: "img1" }] as never)
+		mocked.asset.findMany.mockResolvedValue([{ id: "img1" }] as never)
 		mocked.folder.findFirst.mockResolvedValue(null)
 
 		await expect(
-			moveImageToFolder("img1", "p1", "other-project-folder")
+			moveAssetToFolder("img1", "p1", "other-project-folder")
 		).rejects.toBeInstanceOf(NotFoundError)
-		expect(mocked.image.updateMany).not.toHaveBeenCalled()
+		expect(mocked.asset.updateMany).not.toHaveBeenCalled()
 	})
 })
 
-describe("moveImagesToFolder", () => {
+describe("moveAssetsToFolder", () => {
 	it("moves every requested image in one statement", async () => {
-		mocked.image.findMany.mockResolvedValue([
+		mocked.asset.findMany.mockResolvedValue([
 			{ id: "a" },
 			{ id: "b" },
 		] as never)
 		mocked.folder.findFirst.mockResolvedValue(folder("f1", null) as never)
-		mocked.image.updateMany.mockResolvedValue({ count: 2 } as never)
+		mocked.asset.updateMany.mockResolvedValue({ count: 2 } as never)
 
-		expect(await moveImagesToFolder(["a", "b"], "p1", "f1")).toBe(2)
-		expect(mocked.image.updateMany).toHaveBeenCalledWith({
+		expect(await moveAssetsToFolder(["a", "b"], "p1", "f1")).toBe(2)
+		expect(mocked.asset.updateMany).toHaveBeenCalledWith({
 			where: { id: { in: ["a", "b"] }, projectId: "p1" },
 			data: { folderId: "f1" },
 		})
 	})
 
 	it("moves nothing when one id belongs to another project", async () => {
-		mocked.image.findMany.mockResolvedValue([{ id: "a" }] as never)
+		mocked.asset.findMany.mockResolvedValue([{ id: "a" }] as never)
 
 		await expect(
-			moveImagesToFolder(["a", "stolen"], "p1", null)
+			moveAssetsToFolder(["a", "stolen"], "p1", null)
 		).rejects.toBeInstanceOf(NotFoundError)
-		expect(mocked.image.updateMany).not.toHaveBeenCalled()
+		expect(mocked.asset.updateMany).not.toHaveBeenCalled()
 	})
 
 	it("collapses duplicate ids before checking ownership", async () => {
-		mocked.image.findMany.mockResolvedValue([{ id: "a" }] as never)
-		mocked.image.updateMany.mockResolvedValue({ count: 1 } as never)
+		mocked.asset.findMany.mockResolvedValue([{ id: "a" }] as never)
+		mocked.asset.updateMany.mockResolvedValue({ count: 1 } as never)
 
-		expect(await moveImagesToFolder(["a", "a"], "p1", null)).toBe(1)
+		expect(await moveAssetsToFolder(["a", "a"], "p1", null)).toBe(1)
 	})
 })

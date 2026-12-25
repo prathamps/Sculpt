@@ -22,8 +22,8 @@ export interface MediaSearchHit extends SearchHit {
 }
 
 export interface CommentSearchHit extends SearchHit {
-	imageId: string
-	imageVersionId: string
+	assetId: string
+	assetVersionId: string
 	authorName: string | null
 	createdAt: Date
 }
@@ -62,8 +62,8 @@ const accessibleProjects = async (
 
 const latestVersionMatches = (
 	filters: SearchFilters
-): Prisma.ImageWhereInput => {
-	const versionFilter: Prisma.ImageVersionWhereInput = {
+): Prisma.AssetWhereInput => {
+	const versionFilter: Prisma.AssetVersionWhereInput = {
 		...(filters.mediaType ? { mediaType: filters.mediaType } : {}),
 		...(filters.reviewStatus ? { reviewStatus: filters.reviewStatus } : {}),
 	}
@@ -98,7 +98,7 @@ export const searchForUser = async (
 					orderBy: { updatedAt: "desc" },
 					take: limit,
 				}),
-		prisma.image.findMany({
+		prisma.asset.findMany({
 			where: {
 				projectId: { in: projectIds },
 				OR: [
@@ -124,19 +124,19 @@ export const searchForUser = async (
 		prisma.comment.findMany({
 			where: {
 				content: contains,
-				imageVersion: {
+				assetVersion: {
 					...(filters.mediaType ? { mediaType: filters.mediaType } : {}),
 					...(filters.reviewStatus
 						? { reviewStatus: filters.reviewStatus }
 						: {}),
-					image: { projectId: { in: projectIds } },
+					asset: { projectId: { in: projectIds } },
 				},
 				OR: [
 					{ internal: false },
 					{
 						internal: true,
-						imageVersion: {
-							image: { projectId: { in: withInternalAccess } },
+						assetVersion: {
+							asset: { projectId: { in: withInternalAccess } },
 						},
 					},
 				],
@@ -145,11 +145,11 @@ export const searchForUser = async (
 				id: true,
 				content: true,
 				createdAt: true,
-				imageVersionId: true,
+				assetVersionId: true,
 				user: { select: { name: true } },
-				imageVersion: {
+				assetVersion: {
 					select: {
-						image: {
+						asset: {
 							select: {
 								id: true,
 								projectId: true,
@@ -171,21 +171,21 @@ export const searchForUser = async (
 			projectId: project.id,
 			projectName: project.name,
 		})),
-		media: media.map((image) => ({
-			id: image.id,
-			label: image.name,
-			projectId: image.projectId,
-			projectName: image.project.name,
-			mediaType: image.versions[0]?.mediaType ?? "IMAGE",
-			thumbnailUrl: image.versions[0]?.thumbnailUrl ?? null,
+		media: media.map((asset) => ({
+			id: asset.id,
+			label: asset.name,
+			projectId: asset.projectId,
+			projectName: asset.project.name,
+			mediaType: asset.versions[0]?.mediaType ?? "IMAGE",
+			thumbnailUrl: asset.versions[0]?.thumbnailUrl ?? null,
 		})),
 		comments: comments.map((comment) => ({
 			id: comment.id,
 			label: comment.content,
-			projectId: comment.imageVersion.image.projectId,
-			projectName: comment.imageVersion.image.project.name,
-			imageId: comment.imageVersion.image.id,
-			imageVersionId: comment.imageVersionId,
+			projectId: comment.assetVersion.asset.projectId,
+			projectName: comment.assetVersion.asset.project.name,
+			assetId: comment.assetVersion.asset.id,
+			assetVersionId: comment.assetVersionId,
 			authorName: comment.user.name,
 			createdAt: comment.createdAt,
 		})),

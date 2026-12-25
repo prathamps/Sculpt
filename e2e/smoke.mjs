@@ -113,7 +113,7 @@ const fixtures = [
 for (const [name, bytes, mime] of fixtures) {
 	uploadForm.append("images", new Blob([bytes], { type: mime }), name)
 }
-const uploadRes = await api(`/api/projects/${project.id}/images`, {
+const uploadRes = await api(`/api/projects/${project.id}/assets`, {
 	method: "POST",
 	body: uploadForm,
 })
@@ -219,9 +219,9 @@ check("UI login reaches dashboard", loggedIn)
 if (!loggedIn) fatal("cannot continue without a session")
 await checkAccessibility("dashboard")
 
-const openViewer = async (imageName) => {
-	const image = byName(imageName)
-	await navigate(`${WEB}/project/${project.id}/image/${image.id}`, {
+const openViewer = async (assetName) => {
+	const image = byName(assetName)
+	await navigate(`${WEB}/project/${project.id}/asset/${image.id}`, {
 		waitUntil: "domcontentloaded",
 		timeout: 120000,
 	})
@@ -264,7 +264,7 @@ check(
 	"pinned comment renders a numbered pin",
 	await page.waitForSelector('button[aria-label^="Go to comment 1"]', { timeout: 15000 }).then(() => true, () => false)
 )
-const pinComments = await commentList(`/api/images/versions/${model.latestVersion.id}/comments`)
+const pinComments = await commentList(`/api/assets/versions/${model.latestVersion.id}/comments`)
 check(
 	"pinned comment persisted its 3D anchor",
 	pinComments.some((c) => c.modelAnchor?.position?.length === 3)
@@ -296,7 +296,7 @@ check(
 const proxyDeadline = Date.now() + PROXY_READY_TIMEOUT_MS
 let readyVersion = null
 while (Date.now() < proxyDeadline) {
-	const res = await api(`/api/images/versions/${video.latestVersion.id}`)
+	const res = await api(`/api/assets/versions/${video.latestVersion.id}`)
 	const version = res.ok ? await res.json() : null
 	if (version?.proxyStatus === "READY") {
 		readyVersion = version
@@ -334,7 +334,7 @@ if (readyVersion?.proxyUrl) {
 }
 
 if (readyVersion) {
-	await apiJson(`/api/images/versions/${readyVersion.id}/comments`, {
+	await apiJson(`/api/assets/versions/${readyVersion.id}/comments`, {
 		content: "smoke marker",
 		timestamp: 0.5,
 	})
@@ -383,7 +383,7 @@ if (resumable) {
 	check("a replayed chunk is refused with 409", replay.status === 409)
 	const attachForm = new FormData()
 	attachForm.append("uploadIds", JSON.stringify([resumable.id]))
-	const attachRes = await api(`/api/projects/${project.id}/images`, {
+	const attachRes = await api(`/api/projects/${project.id}/assets`, {
 		method: "POST",
 		body: attachForm,
 	})
@@ -395,18 +395,18 @@ if (resumable) {
 	)
 }
 
-const imageForRevision = byName("sample-image.png")
+const assetForRevision = byName("sample-image.png")
 const revisionForm = new FormData()
 revisionForm.append("image", new Blob([PNG_1PX], { type: "image/png" }), "sample-image-v2.png")
 revisionForm.append("versionName", "Smoke v2")
-const revisionUpload = await api(`/api/images/${imageForRevision.id}/versions`, {
+const revisionUpload = await api(`/api/assets/${assetForRevision.id}/versions`, {
 	method: "POST",
 	body: revisionForm,
 })
-const revisedImage = revisionUpload.ok ? await revisionUpload.json() : null
-const revisedVersionId = revisedImage?.versions?.[0]?.id
+const revisedAsset = revisionUpload.ok ? await revisionUpload.json() : null
+const revisedVersionId = revisedAsset?.versions?.[0]?.id
 const checklistRes = revisedVersionId
-	? await api(`/api/images/versions/${revisedVersionId}/revision-check`)
+	? await api(`/api/assets/versions/${revisedVersionId}/revision-check`)
 	: null
 const checklist = checklistRes?.ok ? await checklistRes.json() : null
 const carried = checklist?.items?.find((item) => item.content === "smoke comment on image")
@@ -417,7 +417,7 @@ check(
 )
 if (carried) {
 	const fixRes = await api(
-		`/api/images/versions/${revisedVersionId}/revision-check/${carried.commentId}`,
+		`/api/assets/versions/${revisedVersionId}/revision-check/${carried.commentId}`,
 		{
 			method: "PUT",
 			headers: { "content-type": "application/json" },
@@ -443,7 +443,7 @@ await page.click('button:has-text("Upload 1 file")')
 const convertedVersion = await (async () => {
 	const deadline = Date.now() + 90000
 	while (Date.now() < deadline) {
-		const res = await api(`/api/projects/${project.id}/images`)
+		const res = await api(`/api/projects/${project.id}/assets`)
 		const images = res.ok ? await res.json() : []
 		const stl = images.find((image) => image.name.endsWith(".stl"))
 		if (stl?.latestVersion) return stl.latestVersion
@@ -503,7 +503,7 @@ for (const [name, description, expectedSuffix] of renditionTargets) {
 	const deadline = Date.now() + PROXY_READY_TIMEOUT_MS
 	let ready = null
 	while (Date.now() < deadline) {
-		const poll = await api(`/api/images/versions/${version.id}`)
+		const poll = await api(`/api/assets/versions/${version.id}`)
 		const current = poll.ok ? await poll.json() : null
 		if (current?.proxyStatus === "READY") {
 			ready = current
@@ -527,7 +527,7 @@ dracoForm.append(
 	}),
 	"draco-cube.glb"
 )
-const dracoRes = await api(`/api/projects/${project.id}/images`, {
+const dracoRes = await api(`/api/projects/${project.id}/assets`, {
 	method: "POST",
 	body: dracoForm,
 })
@@ -536,7 +536,7 @@ const dracoImage = dracoRes.ok
 	: null
 check("draco-compressed GLB uploads", !!dracoImage, `status=${dracoRes.status}`)
 if (dracoImage) {
-	await navigate(`${WEB}/project/${project.id}/image/${dracoImage.id}`, {
+	await navigate(`${WEB}/project/${project.id}/asset/${dracoImage.id}`, {
 		waitUntil: "domcontentloaded",
 		timeout: 120000,
 	})
@@ -554,7 +554,7 @@ const unsupportedPath = join(tmpdir(), `sculpt-e2e-${stamp}.heic`)
 writeFileSync(unsupportedPath, Buffer.from("not really a heic"))
 let uploadAttempts = 0
 const countUploadAttempts = (request) => {
-	if (request.url().includes("/images") && request.method() === "POST") {
+	if (request.url().includes("/assets") && request.method() === "POST") {
 		uploadAttempts++
 	}
 }
@@ -589,33 +589,33 @@ const apiSend = (method, path, body) =>
 				}),
 	})
 
-const imageForReview = byName("sample-image.png")
-const reviewVersionId = imageForReview?.latestVersion?.id
+const assetForReview = byName("sample-image.png")
+const reviewVersionId = assetForReview?.latestVersion?.id
 
 const commentRes = await apiJson(
-	`/api/images/versions/${reviewVersionId}/comments`,
+	`/api/assets/versions/${reviewVersionId}/comments`,
 	{ content: "the logo needs more contrast" }
 )
 const createdComment = commentRes.ok ? await commentRes.json() : null
 check("post a comment through the API", commentRes.status === 201 && !!createdComment?.id)
 
-const editRes = await apiSend("PUT", `/api/images/comments/${createdComment?.id}`, {
+const editRes = await apiSend("PUT", `/api/assets/comments/${createdComment?.id}`, {
 	content: "the logo needs more contrast, especially on dark backgrounds",
 })
 check("edit your own comment", editRes.ok, `status=${editRes.status}`)
 
-const likeRes = await apiJson(`/api/images/comments/${createdComment?.id}/like`, {})
+const likeRes = await apiJson(`/api/assets/comments/${createdComment?.id}/like`, {})
 const likeState = likeRes.ok ? await likeRes.json() : null
 check("like a comment", likeRes.ok && likeState?.liked === true && likeState?.count === 1)
 
-const unlikeRes = await apiJson(`/api/images/comments/${createdComment?.id}/like`, {})
+const unlikeRes = await apiJson(`/api/assets/comments/${createdComment?.id}/like`, {})
 const unlikeState = unlikeRes.ok ? await unlikeRes.json() : null
 check(
 	"liking twice toggles back off rather than erroring",
 	unlikeRes.ok && unlikeState?.liked === false && unlikeState?.count === 0
 )
 
-const resolveRes = await apiJson(`/api/images/comments/${createdComment?.id}/resolve`, {})
+const resolveRes = await apiJson(`/api/assets/comments/${createdComment?.id}/resolve`, {})
 check("resolve a comment", resolveRes.ok)
 
 const attachmentForm = new FormData()
@@ -625,7 +625,7 @@ attachmentForm.append(
 	"reference.png"
 )
 const attachRes = await api(
-	`/api/images/comments/${createdComment?.id}/attachments`,
+	`/api/assets/comments/${createdComment?.id}/attachments`,
 	{ method: "POST", body: attachmentForm }
 )
 const attachments = attachRes.ok ? await attachRes.json() : null
@@ -638,7 +638,7 @@ check(
 )
 
 const attachedComments = await api(
-	`/api/images/versions/${reviewVersionId}/comments`
+	`/api/assets/versions/${reviewVersionId}/comments`
 ).then((r) => (r.ok ? r.json().then((body) => body.items ?? []) : []))
 check(
 	"attachments come back with the comment thread",
@@ -653,7 +653,7 @@ badAttachmentForm.append(
 	"payload.sh"
 )
 const badAttachRes = await api(
-	`/api/images/comments/${createdComment?.id}/attachments`,
+	`/api/assets/comments/${createdComment?.id}/attachments`,
 	{ method: "POST", body: badAttachmentForm }
 )
 check(
@@ -663,7 +663,7 @@ check(
 )
 
 const internalCommentRes = await apiJson(
-	`/api/images/versions/${reviewVersionId}/comments`,
+	`/api/assets/versions/${reviewVersionId}/comments`,
 	{ content: "internal: hold this until the contract is signed", internal: true }
 )
 const internalComment = internalCommentRes.ok
@@ -676,7 +676,7 @@ check(
 )
 
 const ownerSeesInternal = await api(
-	`/api/images/versions/${reviewVersionId}/comments`
+	`/api/assets/versions/${reviewVersionId}/comments`
 ).then((r) => (r.ok ? r.json().then((body) => body.items ?? []) : []))
 check(
 	"the internal team sees internal comments",
@@ -684,12 +684,12 @@ check(
 )
 
 const emptyCommentRes = await apiJson(
-	`/api/images/versions/${reviewVersionId}/comments`,
+	`/api/assets/versions/${reviewVersionId}/comments`,
 	{ content: "   " }
 )
 check("empty comments are rejected by validation", emptyCommentRes.status === 400, `status=${emptyCommentRes.status}`)
 
-const changesRes = await apiJson(`/api/images/versions/${reviewVersionId}/reviews`, {
+const changesRes = await apiJson(`/api/assets/versions/${reviewVersionId}/reviews`, {
 	decision: "CHANGES_REQUESTED",
 	note: "contrast",
 })
@@ -700,7 +700,7 @@ check(
 	`got=${changesState?.reviewStatus}`
 )
 
-const approveRes = await apiJson(`/api/images/versions/${reviewVersionId}/reviews`, {
+const approveRes = await apiJson(`/api/assets/versions/${reviewVersionId}/reviews`, {
 	decision: "APPROVED",
 })
 const approveState = approveRes.ok ? await approveRes.json() : null
@@ -710,7 +710,7 @@ check(
 	`got=${approveState?.reviewStatus}`
 )
 
-const reviewListRes = await api(`/api/images/versions/${reviewVersionId}/reviews`)
+const reviewListRes = await api(`/api/assets/versions/${reviewVersionId}/reviews`)
 const reviewList = reviewListRes.ok ? await reviewListRes.json() : null
 check(
 	"one decision per reviewer, not one per submission",
@@ -718,12 +718,12 @@ check(
 	`count=${reviewList?.reviews?.length}`
 )
 
-const badDecisionRes = await apiJson(`/api/images/versions/${reviewVersionId}/reviews`, {
+const badDecisionRes = await apiJson(`/api/assets/versions/${reviewVersionId}/reviews`, {
 	decision: "LOOKS_FINE",
 })
 check("an unknown review decision is rejected", badDecisionRes.status === 400, `status=${badDecisionRes.status}`)
 
-const withdrawRes = await apiSend("DELETE", `/api/images/versions/${reviewVersionId}/reviews`)
+const withdrawRes = await apiSend("DELETE", `/api/assets/versions/${reviewVersionId}/reviews`)
 const withdrawState = withdrawRes.ok ? await withdrawRes.json() : null
 check(
 	"withdrawing the only decision returns the version to pending",
@@ -739,7 +739,7 @@ check(
 	JSON.stringify(summary)
 )
 
-const dueRes = await apiSend("PATCH", `/api/images/versions/${reviewVersionId}/due-date`, {
+const dueRes = await apiSend("PATCH", `/api/assets/versions/${reviewVersionId}/due-date`, {
 	dueAt: new Date(Date.now() + 86400000).toISOString(),
 })
 check("set a review due date", dueRes.ok, `status=${dueRes.status}`)
@@ -813,7 +813,7 @@ check(
 	`status=${outsiderProjectRes.status}`
 )
 
-const outsiderCommentsRes = await api(`/api/images/versions/${reviewVersionId}/comments`)
+const outsiderCommentsRes = await api(`/api/assets/versions/${reviewVersionId}/comments`)
 check(
 	"a non-member cannot read comments on it",
 	outsiderCommentsRes.status === 403 || outsiderCommentsRes.status === 404,
@@ -826,7 +826,7 @@ outsiderUploadForm.append(
 	new Blob([PNG_1PX], { type: "image/png" }),
 	"intruder.png"
 )
-const outsiderUploadRes = await api(`/api/projects/${project.id}/images`, {
+const outsiderUploadRes = await api(`/api/projects/${project.id}/assets`, {
 	method: "POST",
 	body: outsiderUploadForm,
 })
@@ -837,7 +837,7 @@ check(
 )
 
 const outsiderReviewRes = await apiJson(
-	`/api/images/versions/${reviewVersionId}/reviews`,
+	`/api/assets/versions/${reviewVersionId}/reviews`,
 	{ decision: "APPROVED" }
 )
 check(
@@ -872,7 +872,7 @@ check(
 	`status=${outsiderFolderListRes.status}`
 )
 
-const outsiderMediaRes = await api(`/${imageForReview?.latestVersion?.url ?? "uploads/none"}`)
+const outsiderMediaRes = await api(`/${assetForReview?.latestVersion?.url ?? "uploads/none"}`)
 check(
 	"stored media is not readable by a non-member",
 	outsiderMediaRes.status === 403 || outsiderMediaRes.status === 404,
@@ -958,7 +958,7 @@ check(
 
 cookie = outsiderCookie
 const memberComments = await api(
-	`/api/images/versions/${reviewVersionId}/comments`
+	`/api/assets/versions/${reviewVersionId}/comments`
 ).then((r) => (r.ok ? r.json().then((body) => body.items ?? []) : []))
 check(
 	"a MEMBER never receives internal comments",
@@ -968,7 +968,7 @@ check(
 )
 
 const memberInternalRes = await apiJson(
-	`/api/images/versions/${reviewVersionId}/comments`,
+	`/api/assets/versions/${reviewVersionId}/comments`,
 	{ content: "sneaky internal", internal: true }
 )
 check(
@@ -978,7 +978,7 @@ check(
 )
 
 const memberReportRes = await api(
-	`/api/export/image/${imageForReview?.id}/report.json`
+	`/api/export/asset/${assetForReview?.id}/report.json`
 )
 const memberReport = memberReportRes.ok ? await memberReportRes.json() : null
 check(
@@ -1012,7 +1012,7 @@ check(
 )
 
 const ownerReportRes = await api(
-	`/api/export/image/${imageForReview?.id}/report.json`
+	`/api/export/asset/${assetForReview?.id}/report.json`
 )
 const ownerReport = ownerReportRes.ok ? await ownerReportRes.json() : null
 check(
@@ -1059,7 +1059,7 @@ const selfDemoteRes = await apiSend(
 check("an invalid role is rejected", selfDemoteRes.status === 400, `status=${selfDemoteRes.status}`)
 
 cookie = outsiderCookie
-const memberMediaRes = await api(`/${imageForReview?.latestVersion?.url ?? "uploads/none"}`)
+const memberMediaRes = await api(`/${assetForReview?.latestVersion?.url ?? "uploads/none"}`)
 check(
 	"stored media becomes readable once you are a member",
 	memberMediaRes.ok,
@@ -1067,7 +1067,7 @@ check(
 )
 
 const editorComments = await api(
-	`/api/images/versions/${reviewVersionId}/comments`
+	`/api/assets/versions/${reviewVersionId}/comments`
 ).then((r) => (r.ok ? r.json().then((body) => body.items ?? []) : []))
 check(
 	"promotion to EDITOR reveals internal comments",
@@ -1109,37 +1109,37 @@ check(
 	`status=${cycleRes.status}`
 )
 
-const moveImageRes = await apiSend(
+const moveAssetRes = await apiSend(
 	"PATCH",
-	`/api/projects/${project.id}/images/${imageForReview?.id}/folder`,
+	`/api/projects/${project.id}/assets/${assetForReview?.id}/folder`,
 	{ folderId: folder?.id }
 )
-check("move a file into a folder", moveImageRes.status === 204, `status=${moveImageRes.status}`)
+check("move a file into a folder", moveAssetRes.status === 204, `status=${moveAssetRes.status}`)
 
 const inFolderRes = await api(
-	`/api/projects/${project.id}/images?folderId=${folder?.id}`
+	`/api/projects/${project.id}/assets?folderId=${folder?.id}`
 )
 const inFolder = inFolderRes.ok ? await inFolderRes.json() : []
 check(
 	"listing a folder returns only its files",
 	inFolderRes.ok &&
 		inFolder.length === 1 &&
-		inFolder[0].id === imageForReview?.id,
+		inFolder[0].id === assetForReview?.id,
 	`count=${inFolder.length}`
 )
 
-const rootListRes = await api(`/api/projects/${project.id}/images?folderId=root`)
+const rootListRes = await api(`/api/projects/${project.id}/assets?folderId=root`)
 const rootList = rootListRes.ok ? await rootListRes.json() : []
 check(
 	"the root listing excludes files that moved into a folder",
-	rootListRes.ok && !rootList.some((item) => item.id === imageForReview?.id),
+	rootListRes.ok && !rootList.some((item) => item.id === assetForReview?.id),
 	`count=${rootList.length}`
 )
 
 const bulkMoveRes = await apiSend(
 	"PATCH",
-	`/api/projects/${project.id}/images/folder`,
-	{ imageIds: [imageForReview?.id], folderId: nested?.id }
+	`/api/projects/${project.id}/assets/folder`,
+	{ assetIds: [assetForReview?.id], folderId: nested?.id }
 )
 check(
 	"move several files at once",
@@ -1149,8 +1149,8 @@ check(
 
 const bulkMoveStolenRes = await apiSend(
 	"PATCH",
-	`/api/projects/${project.id}/images/folder`,
-	{ imageIds: [imageForReview?.id, "not-a-real-image"], folderId: null }
+	`/api/projects/${project.id}/assets/folder`,
+	{ assetIds: [assetForReview?.id, "not-a-real-image"], folderId: null }
 )
 check(
 	"a bulk move that names an unknown file moves nothing",
@@ -1159,16 +1159,16 @@ check(
 )
 
 const stillNested = await api(
-	`/api/projects/${project.id}/images?folderId=${nested?.id}`
+	`/api/projects/${project.id}/assets?folderId=${nested?.id}`
 ).then((r) => (r.ok ? r.json() : []))
 check(
 	"the rejected bulk move left the files where they were",
-	stillNested.some((item) => item.id === imageForReview?.id),
+	stillNested.some((item) => item.id === assetForReview?.id),
 	`count=${stillNested.length}`
 )
 
-await apiSend("PATCH", `/api/projects/${project.id}/images/folder`, {
-	imageIds: [imageForReview?.id],
+await apiSend("PATCH", `/api/projects/${project.id}/assets/folder`, {
+	assetIds: [assetForReview?.id],
 	folderId: folder?.id,
 })
 
@@ -1177,12 +1177,12 @@ const foldersList = foldersListRes.ok ? await foldersListRes.json() : []
 check(
 	"folders report how many files they hold",
 	foldersListRes.ok &&
-		foldersList.find((item) => item.id === folder?.id)?.imageCount === 1,
+		foldersList.find((item) => item.id === folder?.id)?.assetCount === 1,
 	JSON.stringify(foldersList)
 )
 
 const downloadRes = await api(
-	`/api/images/versions/${reviewVersionId}/download`,
+	`/api/assets/versions/${reviewVersionId}/download`,
 	{ redirect: "manual" }
 )
 check(
@@ -1204,7 +1204,7 @@ check(
 )
 
 const mentionCommentRes = await apiJson(
-	`/api/images/versions/${reviewVersionId}/comments`,
+	`/api/assets/versions/${reviewVersionId}/comments`,
 	{
 		content: "@Outsider please take a look",
 		mentionedUserIds: [outsiderId, "not-a-member-id"],

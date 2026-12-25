@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest"
+import bcrypt from "bcrypt"
 
 vi.mock("../../lib/prisma", () => ({
 	prisma: {
@@ -29,6 +30,7 @@ import {
 	completeEnrollment,
 	disableMfa,
 	mfaRequiredFor,
+	requireSecondFactor,
 	verifySecondFactor,
 } from "./mfa.service"
 
@@ -82,7 +84,7 @@ describe("enrollment", () => {
 			totpPendingSecret: sealSecret(SECRET),
 		} as never)
 
-		const codes = await completeEnrollment("u1", codeAt(NOW), NOW)
+		const codes = await completeEnrollment("u1", codeAt(NOW), undefined, NOW)
 
 		expect(codes).toHaveLength(10)
 		expect(new Set(codes).size).toBe(10)
@@ -106,7 +108,31 @@ describe("enrollment", () => {
 			totpPendingSecret: sealSecret(SECRET),
 		} as never)
 
-		await expect(completeEnrollment("u1", "000000", NOW)).rejects.toThrow(/did not match/)
+		await expect(completeEnrollment("u1", "000000", undefined, NOW)).rejects.toThrow(/did not match/)
+	})
+
+	it("asks for the current password before a signed-in session may turn two-factor on", async () => {
+		mocked.user.findUnique.mockResolvedValue({
+			id: "u1",
+			password: await bcrypt.hash("correct horse", 4),
+			totpPendingSecret: sealSecret(SECRET),
+		} as never)
+
+		await expect(completeEnrollment("u1", codeAt(NOW), undefined, NOW)).rejects.toThrow(/password is incorrect/)
+		await expect(completeEnrollment("u1", codeAt(NOW), "wrong", NOW)).rejects.toThrow(/password is incorrect/)
+		expect(mocked.user.update).not.toHaveBeenCalled()
+
+		await expect(completeEnrollment("u1", codeAt(NOW), "correct horse", NOW)).resolves.toHaveLength(10)
+	})
+
+	it("lets an account that signs in only through Google or GitHub turn two-factor on without a password", async () => {
+		mocked.user.findUnique.mockResolvedValue({
+			id: "u1",
+			password: null,
+			totpPendingSecret: sealSecret(SECRET),
+		} as never)
+
+		await expect(completeEnrollment("u1", codeAt(NOW), undefined, NOW)).resolves.toHaveLength(10)
 	})
 })
 
@@ -154,6 +180,61 @@ describe("verifySecondFactor", () => {
 		mocked.user.findUnique.mockResolvedValue({ id: "u1", totpSecret: null } as never)
 
 		expect(await verifySecondFactor("u1", { code: "123456" }, NOW)).toBeNull()
+	})
+})
+
+describe("requireSecondFactor", () => {
+	const enrolled = (overrides: Record<string, unknown> = {}) => ({
+		id: "u1",
+		totpSecret: sealSecret(SECRET),
+		totpLastStep: null,
+		failedLoginCount: 0,
+		lockedUntil: null,
+		...overrides,
+	})
+
+	it("counts a wrong code toward the account lockout, as a wrong sign-in does", async () => {
+		mocked.user.findUnique.mockResolvedValue(enrolled() as never)
+		mocked.user.update.mockResolvedValue({ failedLoginCount: 1 } as never)
+
+		await expect(requireSecondFactor("u1", { code: "000000" })).rejects.toThrow(/not valid/)
+
+		expect(mocked.user.update).toHaveBeenCalledWith(
+			expect.objectContaining({ data: { failedLoginCount: { increment: 1 } } })
+		)
+	})
+
+	it("locks the account once wrong codes reach the limit", async () => {
+		mocked.user.findUnique.mockResolvedValue(enrolled() as never)
+		mocked.user.update.mockResolvedValue({ failedLoginCount: 10 } as never)
+
+		await expect(requireSecondFactor("u1", { code: "000000" })).rejects.toMatchObject({
+			statusCode: 429,
+		})
+		expect(mocked.user.update).toHaveBeenCalledWith(
+			expect.objectContaining({ data: expect.objectContaining({ lockedUntil: expect.any(Date) }) })
+		)
+	})
+
+	it("refuses even a correct code while the account is locked", async () => {
+		mocked.user.findUnique.mockResolvedValue(
+			enrolled({ lockedUntil: new Date(Date.now() + 60000) }) as never
+		)
+
+		await expect(requireSecondFactor("u1", { code: codeAt(Date.now()) })).rejects.toMatchObject({
+			statusCode: 429,
+		})
+		expect(mocked.user.updateMany).not.toHaveBeenCalled()
+	})
+
+	it("forgets earlier wrong codes after a correct one", async () => {
+		mocked.user.findUnique.mockResolvedValue(enrolled({ failedLoginCount: 3 }) as never)
+
+		await requireSecondFactor("u1", { code: codeAt(Date.now()) })
+
+		expect(mocked.user.update).toHaveBeenCalledWith(
+			expect.objectContaining({ data: { failedLoginCount: 0, lockedUntil: null } })
+		)
 	})
 })
 

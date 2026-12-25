@@ -12,14 +12,14 @@ const router = Router()
 router.use(authenticateJWT)
 
 router.get(
-	"/image/:imageId/report.json",
+	"/asset/:assetId/report.json",
 	requireScope("sculpt:read"),
-	exportController.getImageReportJson
+	exportController.getAssetReportJson
 )
 router.get(
-	"/image/:imageId/report.csv",
+	"/asset/:assetId/report.csv",
 	requireScope("sculpt:read"),
-	exportController.getImageReportCsv
+	exportController.getAssetReportCsv
 )
 
 router.get(

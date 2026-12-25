@@ -174,7 +174,7 @@ export const startMfaSetup = async (req: AuthenticatedRequest, res: Response) =>
 
 export const enableMfa = async (req: AuthenticatedRequest, res: Response) => {
 	try {
-		const recoveryCodes = await completeEnrollment(req.user!.id, req.body.code)
+		const recoveryCodes = await completeEnrollment(req.user!.id, req.body.code, req.body.password)
 		await reissueCurrentSession(res, req.user!.id)
 		return res.status(200).json({ recoveryCodes })
 	} catch (error) {

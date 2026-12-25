@@ -171,9 +171,9 @@ const main = async () => {
 		name: "upload_media",
 		arguments: { projectId, folderId, fileName: "hero.png", contentBase64: samplePng().toString("base64") },
 	})
-	const imageId = upload.structuredContent?.id
+	const assetId = upload.structuredContent?.id
 	const versionId = upload.structuredContent?.latestVersion?.id
-	check(!!imageId && !!versionId, `the assistant uploads an image (${textOf(upload).slice(0, 80)})`)
+	check(!!assetId && !!versionId, `the assistant uploads an image (${textOf(upload).slice(0, 80)})`)
 
 	const view = await client.callTool({ name: "view_version", arguments: { versionId } })
 	const image = view.content.find((block) => block.type === "image")
@@ -207,13 +207,13 @@ const main = async () => {
 	const due = await client.callTool({ name: "set_due_date", arguments: { versionId, dueAt: "2026-12-01T17:00:00Z" } })
 	check(!due.isError, "the assistant sets a due date")
 
-	const newVersion = await client.callTool({ name: "upload_version", arguments: { imageId, fileName: "hero-v2.png", versionName: "v2 palette fix", contentBase64: samplePng(64, 64).toString("base64") } })
+	const newVersion = await client.callTool({ name: "upload_version", arguments: { assetId, fileName: "hero-v2.png", versionName: "v2 palette fix", contentBase64: samplePng(64, 64).toString("base64") } })
 	check(newVersion.structuredContent?.latestVersion?.versionNumber === 2, "the assistant uploads a revised version")
 
 	const search = await client.callTool({ name: "search", arguments: { query: "hero" } })
 	check(!search.isError && textOf(search).includes("hero"), "search finds the upload")
 
-	const report = await client.callTool({ name: "export_feedback_report", arguments: { imageId, format: "csv" } })
+	const report = await client.callTool({ name: "export_feedback_report", arguments: { assetId, format: "csv" } })
 	check(textOf(report).includes("brand palette"), "the feedback report includes the comment")
 
 	const share = await client.callTool({ name: "create_share_link", arguments: { projectId, role: "VIEWER", expiresInDays: 7 } })

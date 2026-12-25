@@ -66,6 +66,8 @@ tags:
   - name: Comments
   - name: Folders
   - name: Reviews
+  - name: Edits
+  - name: Agents
   - name: Search
   - name: Notifications
   - name: Export
@@ -90,7 +92,7 @@ components:
     bearerToken:
       type: http
       scheme: bearer
-      description: An OAuth access token for this API or a personal access token (sculpt_pat_…).
+      description: An OAuth access token for this API, a personal access token (sculpt_pat_…), or an agent run token (sculpt_agt_…) that is valid only while its run is working.
     oauth2:
       type: oauth2
       flows:
@@ -176,7 +178,7 @@ components:
         avatarUrl: { type: [string, "null"] }
         emailNotifications: { type: boolean }
 
-    ImageVersion:
+    AssetVersion:
       type: object
       properties:
         id: { type: string }
@@ -203,6 +205,100 @@ components:
         proxyStatus: { $ref: "#/components/schemas/ProxyStatus" }
         reviewStatus: { $ref: "#/components/schemas/ReviewStatus" }
         dueAt: { type: [string, "null"], format: date-time }
+        origin:
+          type: string
+          enum: [UPLOAD, EDIT, AGENT]
+          description: How the version was made. EDIT and AGENT versions come from accepted proposals.
+        parentVersionId:
+          type: [string, "null"]
+          description: The version an accepted proposal was rendered from.
+        recipe:
+          type: [object, "null"]
+          description: "The edit steps that produced this version, as `{ steps: [{ op, params }] }`."
+        createdById: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+
+    RecipeStep:
+      type: object
+      properties:
+        op: { type: string, description: "An operation id from GET /api/edit-operations, e.g. image.crop." }
+        params: { type: object, description: "Parameters matching that operation's JSON schema." }
+      required: [op]
+
+    EditOperation:
+      type: object
+      properties:
+        id: { type: string }
+        mediaType: { type: string, enum: [IMAGE, VIDEO, MODEL] }
+        title: { type: string }
+        summary: { type: string }
+        params: { type: object, description: "JSON Schema (draft 2020-12) for the operation's parameters." }
+
+    Proposal:
+      type: object
+      properties:
+        id: { type: string }
+        baseVersionId: { type: string }
+        projectId: { type: string }
+        title: { type: string }
+        origin: { type: string, enum: [EDIT, AGENT] }
+        recipe:
+          type: object
+          properties:
+            steps: { type: array, items: { $ref: "#/components/schemas/RecipeStep" } }
+        status: { type: string, enum: [RENDERING, READY, FAILED, ACCEPTED, DECLINED] }
+        mediaType: { $ref: "#/components/schemas/MediaType" }
+        url: { type: [string, "null"], description: "The rendered file once READY." }
+        thumbnailUrl: { type: [string, "null"] }
+        duration: { type: [number, "null"] }
+        failureReason: { type: [string, "null"] }
+        commentId: { type: [string, "null"] }
+        authorId: { type: [string, "null"] }
+        acceptedVersionId: { type: [string, "null"] }
+        agentRun: { type: [object, "null"] }
+        createdAt: { type: string, format: date-time }
+
+    Recipe:
+      type: object
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        name: { type: string }
+        mediaType: { type: string, enum: [IMAGE, VIDEO, MODEL] }
+        steps: { type: array, items: { $ref: "#/components/schemas/RecipeStep" } }
+        authorId: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+
+    Agent:
+      type: object
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        userId: { type: string, description: "The agent's own non-human identity; mention it with this id." }
+        handle: { type: string }
+        runtime: { type: string, enum: [HOSTED, LOCAL] }
+        model: { type: [string, "null"] }
+        instructions: { type: [string, "null"] }
+        maxRunsPerDay: { type: integer }
+        enabled: { type: boolean }
+        hasApiKey: { type: boolean, description: "The key itself is never returned." }
+
+    AgentRun:
+      type: object
+      properties:
+        id: { type: string }
+        agentId: { type: string }
+        projectId: { type: string }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED] }
+        runtime: { type: string, enum: [HOSTED, LOCAL] }
+        instruction: { type: string }
+        summary: { type: [string, "null"] }
+        failureReason: { type: [string, "null"] }
+        triggerCommentId: { type: [string, "null"] }
+        assetVersionId: { type: [string, "null"] }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        proposals: { type: array, items: { type: object } }
         createdAt: { type: string, format: date-time }
 
     RevisionCheckItem:
@@ -251,13 +347,13 @@ components:
           type: integer
           description: Largest chunk the server accepts.
 
-    Image:
+    Asset:
       type: object
       properties:
         id: { type: string }
         name: { type: string }
         projectId: { type: string }
-        latestVersion: { $ref: "#/components/schemas/ImageVersion" }
+        latestVersion: { $ref: "#/components/schemas/AssetVersion" }
         versionCount: { type: integer }
         createdAt: { type: string, format: date-time }
 
@@ -266,9 +362,9 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        images:
+        assets:
           type: array
-          items: { $ref: "#/components/schemas/Image" }
+          items: { $ref: "#/components/schemas/Asset" }
         members:
           type: array
           items:
@@ -318,14 +414,14 @@ components:
       properties:
         id: { type: string }
         content: { type: string }
-        imageVersionId: { type: string }
+        assetVersionId: { type: string }
         parentId: { type: [string, "null"] }
         annotation: { $ref: "#/components/schemas/Annotation" }
         timestamp:
           type: [number, "null"]
           description: Video anchor, in seconds.
         timestampEnd: { type: [number, "null"] }
-        page: { type: [integer, "null"], description: PDF page anchor. }
+        page: { type: [integer, "null"], description: "PDF page anchor." }
         modelAnchor: { $ref: "#/components/schemas/ModelAnchor" }
         resolved: { type: boolean }
         likeCount: { type: integer }
@@ -373,7 +469,7 @@ components:
         id: { type: string }
         name: { type: string }
         parentId: { type: [string, "null"] }
-        imageCount: { type: integer }
+        assetCount: { type: integer }
 
     Page:
       type: object
@@ -786,7 +882,7 @@ paths:
             schema:
               type: object
               properties:
-                password: { type: string, description: Required for password accounts. }
+                password: { type: string, description: "Required for password accounts." }
                 code: { type: string }
                 recoveryCode: { type: string }
       responses:
@@ -1104,7 +1200,7 @@ paths:
         "200": { description: Joined; returns the project. }
         "404": { description: "Invalid, revoked, expired or used up." }
 
-  /api/projects/{projectId}/images:
+  /api/projects/{projectId}/assets:
     parameters:
       - name: projectId
         in: path
@@ -1146,12 +1242,12 @@ paths:
               schema:
                 oneOf:
                   - type: array
-                    items: { $ref: "#/components/schemas/Image" }
+                    items: { $ref: "#/components/schemas/Asset" }
                   - type: object
                     properties:
                       items:
                         type: array
-                        items: { $ref: "#/components/schemas/Image" }
+                        items: { $ref: "#/components/schemas/Asset" }
                       total: { type: integer }
                       page: { type: integer }
                       pageSize: { type: integer }
@@ -1203,11 +1299,11 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: "#/components/schemas/Image" }
+                items: { $ref: "#/components/schemas/Asset" }
         "400": { description: "Unsupported type, oversized, or bad metadata." }
         "403": { $ref: "#/components/responses/Forbidden" }
 
-  /api/images/{id}:
+  /api/assets/{id}:
     parameters:
       - name: id
         in: path
@@ -1221,7 +1317,7 @@ paths:
           description: Media.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Image" }
+              schema: { $ref: "#/components/schemas/Asset" }
     put:
       tags: [Media]
       summary: Rename media (EDITOR)
@@ -1242,12 +1338,12 @@ paths:
       responses:
         "204": { description: Deleted. }
 
-  /api/images/{imageId}/versions:
+  /api/assets/{assetId}/versions:
     post:
       tags: [Media]
       summary: Upload a new version (EDITOR)
       parameters:
-        - name: imageId
+        - name: assetId
           in: path
           required: true
           schema: { type: string }
@@ -1270,7 +1366,7 @@ paths:
         "201": { description: Version created. }
         "400": { description: "No file, or unsupported type." }
 
-  /api/images/versions/{versionId}:
+  /api/assets/versions/{versionId}:
     parameters:
       - name: versionId
         in: path
@@ -1284,7 +1380,7 @@ paths:
           description: Version.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ImageVersion" }
+              schema: { $ref: "#/components/schemas/AssetVersion" }
     put:
       tags: [Media]
       summary: Rename a version (EDITOR)
@@ -1306,9 +1402,9 @@ paths:
         "204": { description: Deleted. }
         "400": { description: Cannot delete the only version. }
 
-  /api/images/versions/{imageVersionId}/comments:
+  /api/assets/versions/{assetVersionId}/comments:
     parameters:
-      - name: imageVersionId
+      - name: assetVersionId
         in: path
         required: true
         schema: { type: string }
@@ -1361,7 +1457,7 @@ paths:
         "201": { description: Comment created. }
         "400": { $ref: "#/components/responses/ValidationFailed" }
 
-  /api/images/comments/{commentId}/revisions:
+  /api/assets/comments/{commentId}/revisions:
     parameters:
       - name: commentId
         in: path
@@ -1385,7 +1481,7 @@ paths:
                     editedById: { type: [string, "null"] }
                     createdAt: { type: string, format: date-time }
 
-  /api/images/comments/{commentId}:
+  /api/assets/comments/{commentId}:
     parameters:
       - name: commentId
         in: path
@@ -1413,7 +1509,7 @@ paths:
         "204": { description: Deleted. }
         "403": { description: Not the author. }
 
-  /api/images/comments/{commentId}/like:
+  /api/assets/comments/{commentId}/like:
     post:
       tags: [Comments]
       summary: Toggle your like
@@ -1433,7 +1529,7 @@ paths:
                   liked: { type: boolean }
                   count: { type: integer }
 
-  /api/images/comments/{commentId}/resolve:
+  /api/assets/comments/{commentId}/resolve:
     post:
       tags: [Comments]
       summary: Toggle resolved (author only)
@@ -1452,7 +1548,7 @@ paths:
                 properties:
                   resolved: { type: boolean }
 
-  /api/images/versions/{versionId}/reviews:
+  /api/assets/versions/{versionId}/reviews:
     parameters:
       - name: versionId
         in: path
@@ -1505,7 +1601,7 @@ paths:
       responses:
         "200": { description: Recalculated version status. }
 
-  /api/images/versions/{versionId}/due-date:
+  /api/assets/versions/{versionId}/due-date:
     patch:
       tags: [Reviews]
       summary: Set or clear a review due date (EDITOR)
@@ -1617,14 +1713,14 @@ paths:
                 properties:
                   updated: { type: integer }
 
-  /api/export/image/{imageId}/report.json:
+  /api/export/asset/{assetId}/report.json:
     get:
       tags: [Export]
       summary: Export a review report as JSON
       description: |
         Internal comments are included only for EDITOR and OWNER.
       parameters:
-        - name: imageId
+        - name: assetId
           in: path
           required: true
           schema: { type: string }
@@ -1633,7 +1729,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /api/export/image/{imageId}/report.csv:
+  /api/export/asset/{assetId}/report.csv:
     get:
       tags: [Export]
       summary: Export a review report as CSV
@@ -1641,7 +1737,7 @@ paths:
         CSV cells beginning with a formula character are neutralised. Internal
         comments are included only for EDITOR and OWNER.
       parameters:
-        - name: imageId
+        - name: assetId
           in: path
           required: true
           schema: { type: string }
@@ -1698,7 +1794,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /api/images/versions/{versionId}/revision-check:
+  /api/assets/versions/{versionId}/revision-check:
     get:
       tags: [Reviews]
       summary: Revision check for a version
@@ -1737,7 +1833,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /api/images/versions/{versionId}/revision-check/{commentId}:
+  /api/assets/versions/{versionId}/revision-check/{commentId}:
     parameters:
       - name: versionId
         in: path
@@ -1792,7 +1888,7 @@ paths:
       description: |
         Opens an upload session for one large file so it can be sent in
         chunks and survive dropped connections. Give the target `projectId`,
-        or `imageId` when the file will become a new version. Send the bytes
+        or `assetId` when the file will become a new version. Send the bytes
         with `PATCH /api/uploads/{uploadId}`, then name the finished upload in
         `uploadIds` on the ordinary upload route. The ordinary route's type
         and size limits apply, the content is checked against the declared
@@ -1807,7 +1903,7 @@ paths:
               required: [fileName, mimeType, size]
               properties:
                 projectId: { type: string }
-                imageId: { type: string }
+                assetId: { type: string }
                 fileName: { type: string, maxLength: 1024 }
                 mimeType: { type: string }
                 size: { type: integer, minimum: 1 }
@@ -1817,7 +1913,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ResumableUpload" }
-        "400": { description: "Unsupported type, too large, or not exactly one of projectId and imageId." }
+        "400": { description: "Unsupported type, too large, or not exactly one of projectId and assetId." }
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { description: Too many unfinished uploads. }
 
@@ -2104,7 +2200,7 @@ paths:
         "200": { description: Folder moved. }
         "400": { description: The move would create a cycle. }
 
-  /api/projects/{projectId}/images/folder:
+  /api/projects/{projectId}/assets/folder:
     patch:
       tags: [Folders]
       summary: Move several files into a folder (EDITOR)
@@ -2119,9 +2215,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [imageIds]
+              required: [assetIds]
               properties:
-                imageIds:
+                assetIds:
                   type: array
                   items: { type: string }
                 folderId: { type: [string, "null"] }
@@ -2129,7 +2225,7 @@ paths:
         "200": { description: Files moved. }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /api/projects/{projectId}/images/{imageId}/folder:
+  /api/projects/{projectId}/assets/{assetId}/folder:
     patch:
       tags: [Folders]
       summary: Move one file into a folder (EDITOR)
@@ -2138,7 +2234,7 @@ paths:
           in: path
           required: true
           schema: { type: string }
-        - name: imageId
+        - name: assetId
           in: path
           required: true
           schema: { type: string }
@@ -2154,7 +2250,7 @@ paths:
         "200": { description: File moved. }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /api/projects/{projectId}/images/delete:
+  /api/projects/{projectId}/assets/delete:
     post:
       tags: [Media]
       summary: Delete several files (EDITOR)
@@ -2171,9 +2267,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [imageIds]
+              required: [assetIds]
               properties:
-                imageIds:
+                assetIds:
                   type: array
                   minItems: 1
                   maxItems: 100
@@ -2189,7 +2285,7 @@ paths:
                   deleted: { type: integer }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /api/images/versions/{versionId}/download:
+  /api/assets/versions/{versionId}/download:
     get:
       tags: [Media]
       summary: Download the original file (VIEWER)
@@ -2206,7 +2302,7 @@ paths:
         "302": { description: Redirect to a presigned object-storage URL. }
         "403": { $ref: "#/components/responses/Forbidden" }
 
-  /api/images/comments/{commentId}/attachments:
+  /api/assets/comments/{commentId}/attachments:
     post:
       tags: [Comments]
       summary: Attach reference files to your comment
@@ -2645,7 +2741,7 @@ paths:
             schema:
               type: object
               properties:
-                request: { type: string, description: The signed handle from /oauth/authorize. }
+                request: { type: string, description: "The signed handle from /oauth/authorize." }
               required: [request]
       responses:
         "200":
@@ -2822,3 +2918,449 @@ paths:
       responses:
         "200": { description: Updated. }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/edit-operations:
+    get:
+      tags: [Edits]
+      summary: Quick-edit operations the server can render
+      description: |
+        Every operation with a JSON schema for its parameters. Regions are
+        fractions of width and height from the top-left; times are seconds.
+        Operations from external services (`provider.*`) must be a recipe's
+        only step.
+      parameters:
+        - name: mediaType
+          in: query
+          schema: { type: string, enum: [IMAGE, VIDEO, MODEL] }
+      responses:
+        "200":
+          description: The catalog.
+          content:
+            application/json:
+              schema: { type: object, properties: { operations: { type: array, items: { $ref: "#/components/schemas/EditOperation" } } } }
+
+  /api/assets/versions/{versionId}/proposals:
+    parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Edits]
+      summary: Proposed edits of a version, newest first
+      responses:
+        "200":
+          description: Up to 50 proposals.
+          content:
+            application/json:
+              schema: { type: object, properties: { proposals: { type: array, items: { $ref: "#/components/schemas/Proposal" } } } }
+    post:
+      tags: [Edits]
+      summary: Propose an edit (MEMBER)
+      description: |
+        Renders the steps on the server as a proposal. Nothing changes until an
+        editor accepts it, when it becomes the next version of the asset.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 120 }
+                steps: { type: array, minItems: 1, maxItems: 12, items: { $ref: "#/components/schemas/RecipeStep" } }
+                commentId: { type: string, description: "The comment on this version that asked for the change." }
+              required: [title, steps]
+      responses:
+        "202":
+          description: Rendering.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proposal" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "409": { description: Too many edits are rendering in this project. }
+
+  /api/projects/{projectId}/proposals:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Edits]
+      summary: Open proposals across a project
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [RENDERING, READY, FAILED, ACCEPTED, DECLINED] }
+      responses:
+        "200":
+          description: Up to 50 proposals; without status, the open ones.
+          content:
+            application/json:
+              schema: { type: object, properties: { proposals: { type: array, items: { $ref: "#/components/schemas/Proposal" } } } }
+
+  /api/proposals/{proposalId}:
+    parameters:
+      - name: proposalId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Edits]
+      summary: One proposal
+      responses:
+        "200":
+          description: The proposal.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proposal" }
+
+  /api/proposals/{proposalId}/accept:
+    parameters:
+      - name: proposalId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Edits]
+      summary: Accept a rendered proposal as the next version (EDITOR)
+      responses:
+        "200":
+          description: The proposal and the new version, which records its parent, origin and recipe.
+          content:
+            application/json:
+              schema: { type: object, properties: { proposal: { $ref: "#/components/schemas/Proposal" }, version: { $ref: "#/components/schemas/AssetVersion" } } }
+        "400": { description: Still rendering, failed, or already decided. }
+        "409": { description: Someone else decided it first. }
+
+  /api/proposals/{proposalId}/decline:
+    parameters:
+      - name: proposalId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Edits]
+      summary: Decline a proposal and delete its file (EDITOR, or the author)
+      responses:
+        "200":
+          description: The declined proposal.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proposal" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/projects/{projectId}/recipes:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Edits]
+      summary: Saved edit recipes
+      parameters:
+        - name: mediaType
+          in: query
+          schema: { type: string, enum: [IMAGE, VIDEO, MODEL] }
+      responses:
+        "200":
+          description: Recipes by name.
+          content:
+            application/json:
+              schema: { type: object, properties: { recipes: { type: array, items: { $ref: "#/components/schemas/Recipe" } } } }
+    post:
+      tags: [Edits]
+      summary: Save edit steps as a recipe (MEMBER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 80 }
+                mediaType: { type: string, enum: [IMAGE, VIDEO, MODEL] }
+                steps: { type: array, items: { $ref: "#/components/schemas/RecipeStep" } }
+              required: [name, mediaType, steps]
+      responses:
+        "201":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recipe" }
+        "409": { description: A recipe with that name exists. }
+
+  /api/projects/{projectId}/recipes/{recipeId}:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: recipeId
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Edits]
+      summary: Delete a recipe (EDITOR)
+      responses:
+        "204": { description: Deleted. }
+
+  /api/projects/{projectId}/recipes/{recipeId}/apply:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: recipeId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Edits]
+      summary: Apply a recipe to up to 25 assets (MEMBER)
+      description: Proposes the recipe on each asset's latest version; assets of another media type are skipped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assetIds: { type: array, items: { type: string }, maxItems: 25 }
+              required: [assetIds]
+      responses:
+        "202":
+          description: Proposals rendering, plus what was skipped and why.
+          content:
+            application/json:
+              schema: { type: object, properties: { proposals: { type: array, items: { $ref: "#/components/schemas/Proposal" } }, skipped: { type: array, items: { type: object, properties: { assetId: { type: string }, reason: { type: string } } } } } }
+
+  /api/projects/{projectId}/agents:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Agents]
+      summary: The project's agents
+      responses:
+        "200":
+          description: Agents; API keys are never returned.
+          content:
+            application/json:
+              schema: { type: object, properties: { agents: { type: array, items: { $ref: "#/components/schemas/Agent" } } } }
+    post:
+      tags: [Agents]
+      summary: Add an agent (OWNER)
+      description: |
+        Creates a non-human project member people mention as @handle. HOSTED
+        agents run on the server with the given Anthropic API key, stored
+        encrypted; LOCAL agents run on the creator's computer through the
+        sculpt-agent bridge and Claude Code. Agents can read, comment and
+        propose edits, never accept, upload or delete.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                handle: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$" }
+                runtime: { type: string, enum: [HOSTED, LOCAL] }
+                model: { type: [string, "null"], enum: [claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-1, null] }
+                instructions: { type: [string, "null"], maxLength: 4000 }
+                apiKey: { type: [string, "null"] }
+                maxRunsPerDay: { type: integer, minimum: 1, maximum: 500 }
+              required: [handle]
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agent" }
+        "409": { description: The handle is taken in this project. }
+
+  /api/projects/{projectId}/agents/runs:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Agents]
+      summary: Recent agent runs
+      parameters:
+        - name: agentId
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Up to 50 runs, newest first.
+          content:
+            application/json:
+              schema: { type: object, properties: { runs: { type: array, items: { $ref: "#/components/schemas/AgentRun" } } } }
+
+  /api/projects/{projectId}/agents/{agentId}:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: agentId
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: [Agents]
+      summary: Change, rotate the key of, or turn off an agent (OWNER)
+      description: Turning an agent off removes it from the project's members and cancels its queued runs; its comments stay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                runtime: { type: string, enum: [HOSTED, LOCAL] }
+                model: { type: [string, "null"] }
+                instructions: { type: [string, "null"] }
+                apiKey: { type: [string, "null"], description: "A new key, or null to remove it." }
+                maxRunsPerDay: { type: integer }
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agent" }
+
+  /api/projects/{projectId}/agents/{agentId}/runs:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: agentId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Agents]
+      summary: Hand a task to an agent (MEMBER)
+      description: Mentioning the agent in a comment does the same and links the run to that thread.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                instruction: { type: string, maxLength: 4000 }
+                assetVersionId: { type: string }
+              required: [instruction]
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRun" }
+        "409": { description: The agent reached its daily run limit. }
+
+  /api/agent-runs/claim:
+    post:
+      tags: [Agents]
+      summary: Claim the next local run (the sculpt-agent bridge)
+      description: |
+        Called with the person's personal access token. Hands out the oldest
+        queued run of a LOCAL agent they created, with a run token, the MCP
+        URL and the prompt to give Claude Code.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bridge: { type: string, maxLength: 80 }
+      responses:
+        "200":
+          description: A run to work on.
+          content:
+            application/json:
+              schema: { type: object, properties: { runId: { type: string }, token: { type: string }, tokenExpiresAt: { type: string, format: date-time }, mcpUrl: { type: [string, "null"] }, instruction: { type: string }, systemPrompt: { type: string } } }
+        "204": { description: Nothing to do. }
+
+  /api/agent-runs/{runId}:
+    parameters:
+      - name: runId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Agents]
+      summary: One agent run
+      responses:
+        "200":
+          description: The run, without its token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRun" }
+
+  /api/agent-runs/{runId}/cancel:
+    parameters:
+      - name: runId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Agents]
+      summary: Cancel a queued or running run (the requester or an OWNER)
+      responses:
+        "200":
+          description: Cancelled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRun" }
+
+  /api/agent-runs/{runId}/heartbeat:
+    parameters:
+      - name: runId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Agents]
+      summary: Keep a run token alive (run token only)
+      responses:
+        "200": { description: The new expiry. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/agent-runs/{runId}/complete:
+    parameters:
+      - name: runId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Agents]
+      summary: Finish a run and post its reply (run token only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [SUCCEEDED, FAILED] }
+                summary: { type: string, maxLength: 4000 }
+                failureReason: { type: string, maxLength: 1000 }
+              required: [status]
+      responses:
+        "200":
+          description: Finished; the token stops working.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRun" }

@@ -17,17 +17,17 @@ import { createCommentSchema, updateCommentSchema } from "./comments.schema"
 const router = Router()
 
 const onVersion = (minimum: "VIEWER" | "MEMBER") =>
-	requireProjectRole(minimum, projectIdFromVersionParam("imageVersionId"))
+	requireProjectRole(minimum, projectIdFromVersionParam("assetVersionId"))
 
 const onComment = requireProjectRole("MEMBER", projectIdFromCommentParam())
 
 router.get(
-	"/versions/:imageVersionId/comments",
+	"/versions/:assetVersionId/comments",
 	onVersion("VIEWER"),
 	commentsController.listComments
 )
 router.post(
-	"/versions/:imageVersionId/comments",
+	"/versions/:assetVersionId/comments",
 	onVersion("MEMBER"),
 	validateBody(createCommentSchema),
 	commentsController.createComment

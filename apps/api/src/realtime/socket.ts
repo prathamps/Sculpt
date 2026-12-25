@@ -60,14 +60,14 @@ const joinedProjects = (socket: Socket): Set<string> => {
 	return socket.data.joinedProjects as Set<string>
 }
 
-const versionRoom = (imageVersionId: string): string =>
-	`imageVersion:${imageVersionId}`
+export const versionRoom = (assetVersionId: string): string =>
+	`assetVersion:${assetVersionId}`
 
-export const internalVersionRoom = (imageVersionId: string): string =>
-	`imageVersion:${imageVersionId}:internal`
+export const internalVersionRoom = (assetVersionId: string): string =>
+	`assetVersion:${assetVersionId}:internal`
 
-const viewersStillInRoom = (imageVersionId: string) =>
-	io.to(versionRoom(imageVersionId))
+const viewersStillInRoom = (assetVersionId: string) =>
+	io.to(versionRoom(assetVersionId))
 
 export const guardedHandler =
 	<TArgs extends unknown[]>(
@@ -79,16 +79,16 @@ export const guardedHandler =
 			logger.error("socket handler failed", error, { event })
 		)
 
-const leaveVersionRoom = (socket: Socket, imageVersionId: string): void => {
-	socket.leave(versionRoom(imageVersionId))
-	socket.leave(internalVersionRoom(imageVersionId))
-	joinedVersions(socket).delete(imageVersionId)
-	removeViewer(imageVersionId, socket.id).catch((error) =>
-		logger.error("Could not drop viewer presence", error, { imageVersionId })
+const leaveVersionRoom = (socket: Socket, assetVersionId: string): void => {
+	socket.leave(versionRoom(assetVersionId))
+	socket.leave(internalVersionRoom(assetVersionId))
+	joinedVersions(socket).delete(assetVersionId)
+	removeViewer(assetVersionId, socket.id).catch((error) =>
+		logger.error("Could not drop viewer presence", error, { assetVersionId })
 	)
-	viewersStillInRoom(imageVersionId).emit("presence:leave", {
+	viewersStillInRoom(assetVersionId).emit("presence:leave", {
 		socketId: socket.id,
-		imageVersionId,
+		assetVersionId,
 	})
 }
 
@@ -100,10 +100,10 @@ const leaveProjectRoom = (socket: Socket, projectId: string): void => {
 const resyncInternalRoom = async (
 	socket: Socket,
 	userId: string,
-	imageVersionId: string
+	assetVersionId: string
 ): Promise<void> => {
-	const room = internalVersionRoom(imageVersionId)
-	const allowed = await canViewInternalComments(userId, imageVersionId)
+	const room = internalVersionRoom(assetVersionId)
+	const allowed = await canViewInternalComments(userId, assetVersionId)
 	if (allowed && !socket.rooms.has(room)) socket.join(room)
 	if (!allowed && socket.rooms.has(room)) socket.leave(room)
 }
@@ -125,31 +125,36 @@ export const revalidateSocketAccess = async (
 		socket.emit("project_access_revoked", { projectId })
 	}
 
-	for (const imageVersionId of Array.from(joinedVersions(socket))) {
-		if (!(await canViewVersion(user.id, imageVersionId))) {
-			leaveVersionRoom(socket, imageVersionId)
-			socket.emit("image_version_access_revoked", { imageVersionId })
+	for (const assetVersionId of Array.from(joinedVersions(socket))) {
+		if (!(await canViewVersion(user.id, assetVersionId))) {
+			leaveVersionRoom(socket, assetVersionId)
+			socket.emit("asset_version_access_revoked", { assetVersionId })
 			continue
 		}
-		await resyncInternalRoom(socket, user.id, imageVersionId)
+		await resyncInternalRoom(socket, user.id, assetVersionId)
 	}
 
 	return true
 }
 
-export const revalidateConnections = async (): Promise<void> => {
-	await forEachConcurrently(
-		Array.from(io.sockets.sockets.values()),
-		REVALIDATION_CONCURRENCY,
-		async (socket) => {
-			await revalidateSocketAccess(socket).catch((error) =>
-				logger.error("Socket revalidation failed", error, {
-					socketId: socket.id,
-				})
-			)
-		}
+const revalidateEach = (sockets: Socket[]): Promise<void> =>
+	forEachConcurrently(sockets, REVALIDATION_CONCURRENCY, async (socket) => {
+		await revalidateSocketAccess(socket).catch((error) =>
+			logger.error("Socket revalidation failed", error, {
+				socketId: socket.id,
+			})
+		)
+	})
+
+export const revalidateConnections = (): Promise<void> =>
+	revalidateEach(Array.from(io.sockets.sockets.values()))
+
+export const revalidateConnectionsOf = (userId: string): Promise<void> =>
+	revalidateEach(
+		Array.from(io.sockets.sockets.values()).filter(
+			(socket) => socketUser(socket)?.id === userId
+		)
 	)
-}
 
 const VIEWER_HEARTBEAT_MS = 45000
 
@@ -211,31 +216,31 @@ export const registerHandlers = (socket: Socket) => {
 	)
 
 	socket.on(
-		"joinImageVersion",
-		guardedHandler("joinImageVersion", async (imageVersionId: string) => {
-			if (!imageVersionId || typeof imageVersionId !== "string") return
+		"joinAssetVersion",
+		guardedHandler("joinAssetVersion", async (assetVersionId: string) => {
+			if (!assetVersionId || typeof assetVersionId !== "string") return
 			const user = socketUser(socket)
-			if (!user || !(await canViewVersion(user.id, imageVersionId))) {
-				socket.emit("image_version_join_denied", { imageVersionId })
+			if (!user || !(await canViewVersion(user.id, assetVersionId))) {
+				socket.emit("asset_version_join_denied", { assetVersionId })
 				return
 			}
-			socket.join(versionRoom(imageVersionId))
-			if (await canViewInternalComments(user.id, imageVersionId)) {
-				socket.join(internalVersionRoom(imageVersionId))
+			socket.join(versionRoom(assetVersionId))
+			if (await canViewInternalComments(user.id, assetVersionId)) {
+				socket.join(internalVersionRoom(assetVersionId))
 			}
-			joinedVersions(socket).add(imageVersionId)
-			await addViewer(imageVersionId, socket.id, presenceUser(user))
-			socket.emit("image_version_joined", {
-				imageVersionId,
-				message: `Successfully joined image version room ${imageVersionId}`,
+			joinedVersions(socket).add(assetVersionId)
+			await addViewer(assetVersionId, socket.id, presenceUser(user))
+			socket.emit("asset_version_joined", {
+				assetVersionId,
+				message: `Successfully joined image version room ${assetVersionId}`,
 			})
 			socket.emit("presence:state", {
-				imageVersionId,
-				peers: await getViewers(imageVersionId),
+				assetVersionId,
+				peers: await getViewers(assetVersionId),
 			})
-			socket.to(versionRoom(imageVersionId)).emit("presence:peer", {
+			socket.to(versionRoom(assetVersionId)).emit("presence:peer", {
 				socketId: socket.id,
-				imageVersionId,
+				assetVersionId,
 				user: presenceUser(user),
 				time: 0,
 			})
@@ -246,24 +251,24 @@ export const registerHandlers = (socket: Socket) => {
 		"presence:update",
 		guardedHandler(
 			"presence:update",
-			async (payload: { imageVersionId?: unknown; time?: unknown }) => {
+			async (payload: { assetVersionId?: unknown; time?: unknown }) => {
 				const user = socketUser(socket)
-				const imageVersionId = payload?.imageVersionId
+				const assetVersionId = payload?.assetVersionId
 				const time = payload?.time
 				if (
 					!user ||
-					typeof imageVersionId !== "string" ||
+					typeof assetVersionId !== "string" ||
 					typeof time !== "number" ||
 					!Number.isFinite(time) ||
 					time < 0
 				) {
 					return
 				}
-				if (!socket.rooms.has(versionRoom(imageVersionId))) return
-				await updateViewer(imageVersionId, socket.id, time)
-				socket.volatile.to(versionRoom(imageVersionId)).emit("presence:peer", {
+				if (!socket.rooms.has(versionRoom(assetVersionId))) return
+				await updateViewer(assetVersionId, socket.id, time)
+				socket.volatile.to(versionRoom(assetVersionId)).emit("presence:peer", {
 					socketId: socket.id,
-					imageVersionId,
+					assetVersionId,
 					user: presenceUser(user),
 					time,
 				})
@@ -271,8 +276,8 @@ export const registerHandlers = (socket: Socket) => {
 		)
 	)
 
-	socket.on("leaveImageVersion", (imageVersionId: string) => {
-		if (imageVersionId) leaveVersionRoom(socket, imageVersionId)
+	socket.on("leaveAssetVersion", (assetVersionId: string) => {
+		if (assetVersionId) leaveVersionRoom(socket, assetVersionId)
 	})
 
 	socket.on("error", (error) => {
@@ -280,8 +285,8 @@ export const registerHandlers = (socket: Socket) => {
 	})
 
 	socket.on("disconnect", () => {
-		for (const imageVersionId of Array.from(joinedVersions(socket))) {
-			leaveVersionRoom(socket, imageVersionId)
+		for (const assetVersionId of Array.from(joinedVersions(socket))) {
+			leaveVersionRoom(socket, assetVersionId)
 		}
 		const userId = socket.data.userId as string | undefined
 		if (userId) {
@@ -292,12 +297,12 @@ export const registerHandlers = (socket: Socket) => {
 	})
 }
 
-const attachRedisAdapter = async (): Promise<void> => {
+const attachRedisAdapter = async (): Promise<boolean> => {
 	if (!redisClient.isReady) {
 		logger.warn(
 			"Socket.IO is running without the Redis adapter — realtime events stay local to this instance"
 		)
-		return
+		return false
 	}
 
 	try {
@@ -305,17 +310,44 @@ const attachRedisAdapter = async (): Promise<void> => {
 		await subscriber.connect()
 		io.adapter(createAdapter(redisClient, subscriber))
 		logger.info("Socket.IO Redis adapter attached")
+		return true
 	} catch (error) {
 		logger.error("Could not attach the Socket.IO Redis adapter", error)
+		return false
 	}
 }
 
-export const attachRealtime = async (server: http.Server): Promise<void> => {
-	await attachRedisAdapter()
+const REDIS_READY_WAIT_MS = 5000
+
+const redisReady = async (): Promise<void> => {
+	if (redisClient.isReady) return
+	await new Promise<void>((resolve) => {
+		const onReady = () => {
+			clearTimeout(timer)
+			resolve()
+		}
+		const timer = setTimeout(() => {
+			redisClient.off("ready", onReady)
+			resolve()
+		}, REDIS_READY_WAIT_MS)
+		timer.unref()
+		redisClient.once("ready", onReady)
+	})
+}
+
+export const attachRealtimeBroadcaster = async (): Promise<boolean> => {
+	await redisReady()
+	return attachRedisAdapter()
+}
+
+export const attachRealtime = async (server: http.Server): Promise<boolean> => {
+	await redisReady()
+	const shared = await attachRedisAdapter()
 	io.use(socketAuth)
 	io.on("connection", registerHandlers)
 	io.attach(server)
 	startPresenceHeartbeat()
 	startViewerPresenceHeartbeat()
 	startSessionRevalidation()
+	return shared
 }

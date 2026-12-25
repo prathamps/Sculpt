@@ -4,7 +4,7 @@ vi.mock("../../lib/prisma", () => ({
 	prisma: {
 		projectMember: { findMany: vi.fn() },
 		project: { findMany: vi.fn() },
-		image: { findMany: vi.fn() },
+		asset: { findMany: vi.fn() },
 		comment: { findMany: vi.fn() },
 	},
 }))
@@ -22,7 +22,7 @@ const memberOf = (...projectIds: string[]) =>
 beforeEach(() => {
 	vi.clearAllMocks()
 	mocked.project.findMany.mockResolvedValue([] as never)
-	mocked.image.findMany.mockResolvedValue([] as never)
+	mocked.asset.findMany.mockResolvedValue([] as never)
 	mocked.comment.findMany.mockResolvedValue([] as never)
 })
 
@@ -40,7 +40,7 @@ describe("searchForUser", () => {
 		const results = await searchForUser("u1", "logo")
 
 		expect(results).toEqual({ projects: [], media: [], comments: [] })
-		expect(mocked.image.findMany).not.toHaveBeenCalled()
+		expect(mocked.asset.findMany).not.toHaveBeenCalled()
 	})
 
 	it("scopes every query to the caller's own projects", async () => {
@@ -49,12 +49,12 @@ describe("searchForUser", () => {
 		await searchForUser("u1", "logo")
 
 		const projectWhere = mocked.project.findMany.mock.calls[0][0].where
-		const imageWhere = mocked.image.findMany.mock.calls[0][0].where
+		const assetWhere = mocked.asset.findMany.mock.calls[0][0].where
 		const commentWhere = mocked.comment.findMany.mock.calls[0][0].where
 
 		expect(projectWhere.id).toEqual({ in: ["p1", "p2"] })
-		expect(imageWhere.projectId).toEqual({ in: ["p1", "p2"] })
-		expect(commentWhere.imageVersion.image).toEqual({
+		expect(assetWhere.projectId).toEqual({ in: ["p1", "p2"] })
+		expect(commentWhere.assetVersion.asset).toEqual({
 			projectId: { in: ["p1", "p2"] },
 		})
 	})
@@ -65,7 +65,7 @@ describe("searchForUser", () => {
 		await searchForUser("u1", "LoGo")
 
 		const insensitive = { contains: "LoGo", mode: "insensitive" }
-		expect(mocked.image.findMany.mock.calls[0][0].where.OR).toEqual([
+		expect(mocked.asset.findMany.mock.calls[0][0].where.OR).toEqual([
 			{ name: insensitive },
 			{ versions: { some: { versionName: insensitive } } },
 		])
@@ -83,7 +83,7 @@ describe("searchForUser", () => {
 			{ internal: false },
 			{
 				internal: true,
-				imageVersion: { image: { projectId: { in: ["p2"] } } },
+				assetVersion: { asset: { projectId: { in: ["p2"] } } },
 			},
 		])
 	})
@@ -93,11 +93,11 @@ describe("searchForUser", () => {
 
 		await searchForUser("u1", "logo", 20, { mediaType: "VIDEO" })
 
-		expect(mocked.image.findMany.mock.calls[0][0].where.versions).toEqual({
+		expect(mocked.asset.findMany.mock.calls[0][0].where.versions).toEqual({
 			some: { mediaType: "VIDEO" },
 		})
 		expect(
-			mocked.comment.findMany.mock.calls[0][0].where.imageVersion.mediaType
+			mocked.comment.findMany.mock.calls[0][0].where.assetVersion.mediaType
 		).toBe("VIDEO")
 	})
 
@@ -106,7 +106,7 @@ describe("searchForUser", () => {
 
 		await searchForUser("u1", "logo", 20, { reviewStatus: "APPROVED" })
 
-		expect(mocked.image.findMany.mock.calls[0][0].where.versions).toEqual({
+		expect(mocked.asset.findMany.mock.calls[0][0].where.versions).toEqual({
 			some: { reviewStatus: "APPROVED" },
 		})
 	})
@@ -128,13 +128,13 @@ describe("searchForUser", () => {
 		await searchForUser("u1", "logo", 5)
 
 		expect(mocked.project.findMany.mock.calls[0][0].take).toBe(5)
-		expect(mocked.image.findMany.mock.calls[0][0].take).toBe(5)
+		expect(mocked.asset.findMany.mock.calls[0][0].take).toBe(5)
 		expect(mocked.comment.findMany.mock.calls[0][0].take).toBe(5)
 	})
 
 	it("flattens media hits with their project and latest media type", async () => {
 		memberOf("p1")
-		mocked.image.findMany.mockResolvedValue([
+		mocked.asset.findMany.mockResolvedValue([
 			{
 				id: "img1",
 				name: "logo.png",
@@ -166,10 +166,10 @@ describe("searchForUser", () => {
 				id: "c1",
 				content: "the logo is too small",
 				createdAt,
-				imageVersionId: "v1",
+				assetVersionId: "v1",
 				user: { name: "Ada" },
-				imageVersion: {
-					image: { id: "img1", projectId: "p1", project: { name: "Rebrand" } },
+				assetVersion: {
+					asset: { id: "img1", projectId: "p1", project: { name: "Rebrand" } },
 				},
 			},
 		] as never)
@@ -181,8 +181,8 @@ describe("searchForUser", () => {
 			label: "the logo is too small",
 			projectId: "p1",
 			projectName: "Rebrand",
-			imageId: "img1",
-			imageVersionId: "v1",
+			assetId: "img1",
+			assetVersionId: "v1",
 			authorName: "Ada",
 			createdAt,
 		})

@@ -1,4 +1,4 @@
-import { AdminLayout } from "@/components/AdminLayout"
+import { AdminLayout } from "@/features/admin/AdminLayout"
 
 export default function AdminSettingsPage() {
 	return (

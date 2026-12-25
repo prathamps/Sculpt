@@ -9,6 +9,7 @@ import {
 import { PageRequest, skipTake } from "../../lib/pagination"
 import { logger } from "../../lib/logger"
 import { storage } from "../../storage"
+import { revalidateConnectionsOf } from "../../realtime/socket"
 import { forgetContentPolicy } from "./content-policy"
 import { shareLinkExpiryDays } from "./share-link-policy"
 import {
@@ -47,9 +48,9 @@ const COVER_IMAGE_INCLUDE = {
 }
 
 const PROJECT_SUMMARY_INCLUDE = {
-	images: COVER_IMAGE_INCLUDE,
+	assets: COVER_IMAGE_INCLUDE,
 	members: MEMBER_SELECT,
-	_count: { select: { images: true } },
+	_count: { select: { assets: true } },
 }
 
 type ProjectSummaryPayload = Prisma.ProjectGetPayload<{
@@ -57,11 +58,11 @@ type ProjectSummaryPayload = Prisma.ProjectGetPayload<{
 }>
 
 const asProjectSummary = (project: ProjectSummaryPayload) => {
-	const { _count, images, ...rest } = project
-	const cover = images[0]
+	const { _count, assets, ...rest } = project
+	const cover = assets[0]
 	return {
 		...rest,
-		imageCount: _count.images,
+		assetCount: _count.assets,
 		coverImage: cover
 			? {
 					...cover,
@@ -73,6 +74,19 @@ const asProjectSummary = (project: ProjectSummaryPayload) => {
 }
 
 export type ProjectSummary = ReturnType<typeof asProjectSummary>
+
+type Transaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
+
+const lockOwnersOf = (tx: Transaction, projectId: string) =>
+	tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`project_owners:${projectId}`}, 0))`
+
+const otherOwnersRemain = async (tx: Transaction, projectId: string): Promise<boolean> =>
+	(await tx.projectMember.count({ where: { projectId, role: ProjectRole.OWNER } })) > 1
+
+const accessChangedFor = async (projectId: string, userId: string): Promise<void> => {
+	forgetMembership(projectId, userId)
+	await revalidateConnectionsOf(userId)
+}
 
 const requireOwner = async (
 	projectId: string,
@@ -165,7 +179,7 @@ export const deleteProject = async (
 ): Promise<void> => {
 	await requireOwner(projectId, userId, "delete a project")
 
-	const assets = await prisma.mediaAsset.findMany({
+	const assets = await prisma.storedFile.findMany({
 		where: { projectId },
 		select: { storedPath: true },
 	})
@@ -190,6 +204,7 @@ export const removeUserFromProject = async (
 	requesterId: string
 ): Promise<void> => {
 	await requireOwner(projectId, requesterId, "remove members")
+	await assertPersonNotAgent(userIdToRemove)
 
 	const membership = await prisma.projectMember.findUnique({
 		where: { projectId_userId: { projectId, userId: userIdToRemove } },
@@ -203,7 +218,14 @@ export const removeUserFromProject = async (
 	}
 
 	await prisma.projectMember.delete({ where: { id: membership.id } })
-	forgetMembership(projectId, userIdToRemove)
+	await accessChangedFor(projectId, userIdToRemove)
+}
+
+const assertPersonNotAgent = async (userId: string): Promise<void> => {
+	const user = await prisma.user.findUnique({ where: { id: userId }, select: { kind: true } })
+	if (user?.kind === "AGENT") {
+		throw new ValidationError("Agents are managed from the Agents panel. Turn the agent off there instead.")
+	}
 }
 
 export const changeMemberRole = async (
@@ -213,32 +235,30 @@ export const changeMemberRole = async (
 	requesterId: string
 ): Promise<{ previousRole: ProjectRole }> => {
 	await requireOwner(projectId, requesterId, "change member roles")
+	await assertPersonNotAgent(userIdToChange)
 
-	const membership = await prisma.projectMember.findUnique({
-		where: { projectId_userId: { projectId, userId: userIdToChange } },
-	})
-
-	if (!membership) {
-		throw new NotFoundError("That person is not a member of this project.")
-	}
-
-	if (membership.role === ProjectRole.OWNER && role !== ProjectRole.OWNER) {
-		const owners = await prisma.projectMember.count({
-			where: { projectId, role: ProjectRole.OWNER },
+	const previousRole = await prisma.$transaction(async (tx) => {
+		await lockOwnersOf(tx, projectId)
+		const membership = await tx.projectMember.findUnique({
+			where: { projectId_userId: { projectId, userId: userIdToChange } },
 		})
-		if (owners <= 1) {
+		if (!membership) {
+			throw new NotFoundError("That person is not a member of this project.")
+		}
+		const demotesAnOwner = membership.role === ProjectRole.OWNER && role !== ProjectRole.OWNER
+		if (demotesAnOwner && !(await otherOwnersRemain(tx, projectId))) {
 			throw new ValidationError(
 				"A project must keep at least one owner. Promote someone else first."
 			)
 		}
-	}
-
-	await prisma.projectMember.update({
-		where: { id: membership.id },
-		data: { role },
+		await tx.projectMember.update({
+			where: { id: membership.id },
+			data: { role },
+		})
+		return membership.role
 	})
-	forgetMembership(projectId, userIdToChange)
-	return { previousRole: membership.role }
+	await accessChangedFor(projectId, userIdToChange)
+	return { previousRole }
 }
 
 const hashToken = (token: string): string =>
@@ -308,27 +328,22 @@ export const leaveProject = async (
 	projectId: string,
 	userId: string
 ): Promise<void> => {
-	const membership = await prisma.projectMember.findUnique({
-		where: { projectId_userId: { projectId, userId } },
-	})
-
-	if (!membership) {
-		throw new NotFoundError("You are not a member of this project.")
-	}
-
-	if (membership.role === ProjectRole.OWNER) {
-		const owners = await prisma.projectMember.count({
-			where: { projectId, role: ProjectRole.OWNER },
+	await prisma.$transaction(async (tx) => {
+		await lockOwnersOf(tx, projectId)
+		const membership = await tx.projectMember.findUnique({
+			where: { projectId_userId: { projectId, userId } },
 		})
-		if (owners <= 1) {
+		if (!membership) {
+			throw new NotFoundError("You are not a member of this project.")
+		}
+		if (membership.role === ProjectRole.OWNER && !(await otherOwnersRemain(tx, projectId))) {
 			throw new ValidationError(
 				"You are the only owner. Promote someone else before leaving, or delete the project."
 			)
 		}
-	}
-
-	await prisma.projectMember.delete({ where: { id: membership.id } })
-	forgetMembership(projectId, userId)
+		await tx.projectMember.delete({ where: { id: membership.id } })
+	})
+	await accessChangedFor(projectId, userId)
 }
 
 export const acceptInvitation = async (

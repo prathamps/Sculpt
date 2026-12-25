@@ -1,13 +1,13 @@
 import { z } from "zod"
 import { MediaType } from "@prisma/client"
 
-export const deleteImagesSchema = z.object({
-	imageIds: z.array(z.string().max(64)).min(1).max(100),
+export const deleteAssetsSchema = z.object({
+	assetIds: z.array(z.string().max(64)).min(1).max(100),
 })
 
 const MAX_MEDIA_NAME_LENGTH = 255
 
-export const renameImageSchema = z.object({
+export const renameAssetSchema = z.object({
 	name: z
 		.string()
 		.trim()
@@ -49,13 +49,13 @@ export type ListMediaQuery = z.infer<typeof listMediaQuerySchema>
 export const startResumableUploadSchema = z
 	.object({
 		projectId: z.string().min(1).max(64).optional(),
-		imageId: z.string().min(1).max(64).optional(),
+		assetId: z.string().min(1).max(64).optional(),
 		fileName: z.string().trim().min(1, "The file needs a name").max(1024),
 		mimeType: z.string().trim().min(1).max(128),
 		size: z.number().int().positive(),
 	})
-	.refine((body) => !!body.projectId !== !!body.imageId, {
-		message: "Give either projectId or imageId",
+	.refine((body) => !!body.projectId !== !!body.assetId, {
+		message: "Give either projectId or assetId",
 	})
 
 export type StartResumableUploadBody = z.infer<typeof startResumableUploadSchema>

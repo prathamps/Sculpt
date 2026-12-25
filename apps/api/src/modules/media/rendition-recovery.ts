@@ -40,11 +40,11 @@ const removeEverythingExcept = async (keep: Set<string>): Promise<void> => {
 
 const failVersions = async (versionIds: string[]): Promise<void> => {
 	if (versionIds.length === 0) return
-	await prisma.imageVersion.updateMany({
+	await prisma.assetVersion.updateMany({
 		where: { id: { in: versionIds }, proxyStatus: ProxyStatus.PENDING },
 		data: { proxyStatus: ProxyStatus.FAILED },
 	})
-	const failed = await prisma.imageVersion.findMany({
+	const failed = await prisma.assetVersion.findMany({
 		where: { id: { in: versionIds } },
 	})
 	failed.forEach(emitVersionUpdated)
@@ -54,7 +54,7 @@ export const resumeOwnRenditionJobs = async (): Promise<{
 	resumed: number
 	failed: number
 }> => {
-	const owned = await prisma.imageVersion.findMany({
+	const owned = await prisma.assetVersion.findMany({
 		where: { proxyStatus: ProxyStatus.PENDING, proxyOwner: INSTANCE_ID },
 		select: { id: true, mediaType: true, thumbnailUrl: true },
 	})
@@ -90,7 +90,7 @@ export const resumeOwnRenditionJobs = async (): Promise<{
 }
 
 export const failStaleRenditionJobs = async (now = Date.now()): Promise<number> => {
-	const stale = await prisma.imageVersion.findMany({
+	const stale = await prisma.assetVersion.findMany({
 		where: {
 			proxyStatus: ProxyStatus.PENDING,
 			updatedAt: { lt: new Date(now - STALE_RENDITION_MS) },
@@ -108,7 +108,7 @@ export const failStaleRenditionJobs = async (now = Date.now()): Promise<number> 
 }
 
 export const heartbeatOwnRenditionJobs = async (): Promise<void> => {
-	await prisma.imageVersion.updateMany({
+	await prisma.assetVersion.updateMany({
 		where: { proxyStatus: ProxyStatus.PENDING, proxyOwner: INSTANCE_ID },
 		data: { updatedAt: new Date() },
 	})
@@ -123,7 +123,7 @@ export const removeAbandonedInstanceDirs = async (
 		const dir = path.join(processingRoot, instanceId)
 		const stat = await fs.stat(dir).catch(() => null)
 		if (!stat?.isDirectory() || now - stat.mtimeMs < STALE_RENDITION_MS) continue
-		const stillOwned = await prisma.imageVersion.count({
+		const stillOwned = await prisma.assetVersion.count({
 			where: { proxyStatus: ProxyStatus.PENDING, proxyOwner: instanceId },
 		})
 		if (stillOwned > 0) continue

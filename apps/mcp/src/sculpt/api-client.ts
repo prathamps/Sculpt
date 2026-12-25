@@ -44,6 +44,8 @@ const queryString = (query: Record<string, QueryValue> | undefined): string => {
 	return encoded ? `?${encoded}` : ""
 }
 
+const REQUEST_TIMEOUT_MS = 120000
+
 const errorFrom = async (response: Response): Promise<SculptApiError> => {
 	let body: ErrorBody = {}
 	try {
@@ -120,6 +122,7 @@ export class SculptApi {
 				body === undefined || isForm ? {} : { "Content-Type": "application/json" }
 			),
 			body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		})
 		if (!response.ok) throw await this.failure(response)
 		if (response.status === 204) return undefined as T
@@ -159,6 +162,7 @@ export class SculptApi {
 		const response = await fetch(`${this.baseUrl}/uploads/${encodeURIComponent(fileName)}`, {
 			headers: await this.headers({ Accept: "*/*" }),
 			redirect: "follow",
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		})
 		if (!response.ok) throw await this.failure(response)
 		const declaredLength = Number(response.headers.get("content-length"))

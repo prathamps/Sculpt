@@ -8,8 +8,8 @@ import { validateBody } from "../../middleware/validate.middleware"
 import {
 	createFolderSchema,
 	moveFolderSchema,
-	moveImageSchema,
-	moveImagesSchema,
+	moveAssetSchema,
+	moveAssetsSchema,
 	renameFolderSchema,
 } from "./folders.schema"
 
@@ -48,19 +48,19 @@ projectFoldersRouter.delete(
 	folderController.deleteFolder
 )
 
-const projectImageFolderRouter = Router({ mergeParams: true })
+const projectAssetFolderRouter = Router({ mergeParams: true })
 
-projectImageFolderRouter.patch(
+projectAssetFolderRouter.patch(
 	"/folder",
 	requireProjectRole("EDITOR", projectIdFromParam("projectId")),
-	validateBody(moveImagesSchema),
-	folderController.moveImages
+	validateBody(moveAssetsSchema),
+	folderController.moveAssets
 )
-projectImageFolderRouter.patch(
-	"/:imageId/folder",
+projectAssetFolderRouter.patch(
+	"/:assetId/folder",
 	requireProjectRole("EDITOR", projectIdFromParam("projectId")),
-	validateBody(moveImageSchema),
-	folderController.moveImage
+	validateBody(moveAssetSchema),
+	folderController.moveAsset
 )
 
-export { projectFoldersRouter, projectImageFolderRouter }
+export { projectFoldersRouter, projectAssetFolderRouter }

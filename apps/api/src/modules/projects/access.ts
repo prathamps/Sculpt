@@ -52,26 +52,26 @@ export const roleMeets = (
 	minimum: ProjectRole
 ): boolean => role !== null && ROLE_RANK[role] >= ROLE_RANK[minimum]
 
-export const getImageProjectId = async (
-	imageId: string
+export const getAssetProjectId = async (
+	assetId: string
 ): Promise<string | null> =>
-	cachePositive(owningProjects, `image:${imageId}`, async () => {
-		const image = await prisma.image.findUnique({
-			where: { id: imageId },
+	cachePositive(owningProjects, `image:${assetId}`, async () => {
+		const asset = await prisma.asset.findUnique({
+			where: { id: assetId },
 			select: { projectId: true },
 		})
-		return image?.projectId ?? null
+		return asset?.projectId ?? null
 	})
 
 export const getVersionProjectId = async (
 	versionId: string
 ): Promise<string | null> =>
 	cachePositive(owningProjects, `version:${versionId}`, async () => {
-		const version = await prisma.imageVersion.findUnique({
+		const version = await prisma.assetVersion.findUnique({
 			where: { id: versionId },
-			select: { image: { select: { projectId: true } } },
+			select: { asset: { select: { projectId: true } } },
 		})
-		return version?.image.projectId ?? null
+		return version?.asset.projectId ?? null
 	})
 
 export const getCommentProjectId = async (
@@ -81,26 +81,43 @@ export const getCommentProjectId = async (
 		const comment = await prisma.comment.findUnique({
 			where: { id: commentId },
 			select: {
-				imageVersion: { select: { image: { select: { projectId: true } } } },
+				assetVersion: { select: { asset: { select: { projectId: true } } } },
 			},
 		})
-		return comment?.imageVersion.image.projectId ?? null
+		return comment?.assetVersion.asset.projectId ?? null
+	})
+
+export const getProposalProjectId = async (
+	proposalId: string
+): Promise<string | null> =>
+	cachePositive(owningProjects, `proposal:${proposalId}`, async () => {
+		const proposal = await prisma.proposal.findUnique({
+			where: { id: proposalId },
+			select: { projectId: true },
+		})
+		return proposal?.projectId ?? null
+	})
+
+export const getAgentRunProjectId = async (runId: string): Promise<string | null> =>
+	cachePositive(owningProjects, `agentRun:${runId}`, async () => {
+		const run = await prisma.agentRun.findUnique({ where: { id: runId }, select: { projectId: true } })
+		return run?.projectId ?? null
 	})
 
 export const canViewVersion = async (
 	userId: string,
-	imageVersionId: string
+	assetVersionId: string
 ): Promise<boolean> => {
-	const projectId = await getVersionProjectId(imageVersionId)
+	const projectId = await getVersionProjectId(assetVersionId)
 	if (!projectId) return false
 	return roleMeets(await getMemberRole(projectId, userId), "VIEWER")
 }
 
 export const canViewInternalComments = async (
 	userId: string,
-	imageVersionId: string
+	assetVersionId: string
 ): Promise<boolean> => {
-	const projectId = await getVersionProjectId(imageVersionId)
+	const projectId = await getVersionProjectId(assetVersionId)
 	if (!projectId) return false
 	return roleMeets(await getMemberRole(projectId, userId), "EDITOR")
 }

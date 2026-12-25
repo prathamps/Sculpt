@@ -3,7 +3,9 @@ import { ProjectRole } from "@prisma/client"
 import { AuthenticatedUser } from "../types"
 import {
 	getCommentProjectId,
-	getImageProjectId,
+	getProposalProjectId,
+	getAgentRunProjectId,
+	getAssetProjectId,
 	getMemberRole,
 	getVersionProjectId,
 	roleMeets,
@@ -22,10 +24,10 @@ export const projectIdFromParam =
 	(req) =>
 		req.params[param] ?? null
 
-export const projectIdFromImageParam =
-	(param = "imageId"): ProjectIdResolver =>
+export const projectIdFromAssetParam =
+	(param = "assetId"): ProjectIdResolver =>
 	(req) =>
-		getImageProjectId(req.params[param])
+		getAssetProjectId(req.params[param])
 
 export const projectIdFromVersionParam =
 	(param = "versionId"): ProjectIdResolver =>
@@ -36,6 +38,28 @@ export const projectIdFromCommentParam =
 	(param = "commentId"): ProjectIdResolver =>
 	(req) =>
 		getCommentProjectId(req.params[param])
+
+export const projectIdFromProposalParam =
+	(param = "proposalId"): ProjectIdResolver =>
+	(req) =>
+		getProposalProjectId(req.params[param])
+
+export const projectIdFromAgentRunParam =
+	(param = "runId"): ProjectIdResolver =>
+	(req) =>
+		getAgentRunProjectId(req.params[param])
+
+export const humansOnly: RequestHandler = (req, res, next) => {
+	const user = req.user as AuthenticatedUser | undefined
+	if (req.auth?.method === "agent_run" || (user && user.kind !== "HUMAN")) {
+		res.status(403).json({
+			code: "human_required",
+			message: "Agents can comment and propose edits, but this decision belongs to a person.",
+		})
+		return
+	}
+	next()
+}
 
 export interface AuthorizedScope {
 	userId: string

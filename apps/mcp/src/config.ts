@@ -4,6 +4,7 @@ const DEVELOPMENT_RESOURCE = "http://localhost:3002/mcp"
 const DEVELOPMENT_CLIENT_SECRET = "sculpt-mcp-development-secret-do-not-deploy"
 const DEFAULT_MAX_UPLOAD_MB = 20
 const DEFAULT_MAX_IMAGE_MB = 4
+const DEFAULT_REQUESTS_PER_MINUTE = 600
 const MINIMUM_PRODUCTION_SECRET_LENGTH = 32
 const ANY_ORIGIN = "*"
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
@@ -27,6 +28,7 @@ export interface McpConfig {
 	clientSecret: string
 	maxUploadBytes: number
 	maxImageBytes: number
+	requestsPerMinute: number
 	frontendUrl: string
 	documentationUrl: string
 	allowedOrigins: ReadonlySet<string> | "any"
@@ -103,6 +105,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): McpConfig => {
 		clientSecret: clientSecret || DEVELOPMENT_CLIENT_SECRET,
 		maxUploadBytes: positiveNumber(env.MCP_MAX_UPLOAD_MB, DEFAULT_MAX_UPLOAD_MB) * 1024 * 1024,
 		maxImageBytes: positiveNumber(env.MCP_MAX_IMAGE_MB, DEFAULT_MAX_IMAGE_MB) * 1024 * 1024,
+		requestsPerMinute: positiveNumber(env.MCP_RATE_LIMIT_PER_MINUTE, DEFAULT_REQUESTS_PER_MINUTE),
 		frontendUrl: frontend,
 		documentationUrl: `${frontend}/account/integrations`,
 		allowedOrigins: allowedOriginsFrom(env.MCP_ALLOWED_ORIGINS, [

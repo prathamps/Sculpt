@@ -11,11 +11,15 @@ import {
 	protectedResourceMetadataPath,
 } from "./auth/protected-resource.js"
 import { createSculptServer } from "./server/create-server.js"
+import { FixedWindowLimiter, createFixedWindowLimiter } from "./rate-limit.js"
 
 const BASE64_OVERHEAD = 1.4
 const JSON_ENVELOPE_BYTES = 1024 * 1024
 const METADATA_CACHE_MS = 5 * 60000
+const METADATA_TIMEOUT_MS = 15000
 const METADATA_MAX_AGE_SECONDS = 300
+const RATE_LIMIT_WINDOW_MS = 60000
+const UNKNOWN_ADDRESS = "unknown"
 
 const CALLER_KEY = "caller"
 const REQUEST_ID_KEY = "requestId"
@@ -68,6 +72,18 @@ const rejectForeignOrigins =
 			403,
 			"This web origin may not call Sculpt's MCP server. Ask the administrator to add it to MCP_ALLOWED_ORIGINS."
 		)
+	}
+
+const limitRequestsPerAddress =
+	(limiter: FixedWindowLimiter): RequestHandler =>
+	(req, res, next) => {
+		const decision = limiter.take(req.ip ?? req.socket.remoteAddress ?? UNKNOWN_ADDRESS)
+		if (decision.allowed) {
+			next()
+			return
+		}
+		res.setHeader("Retry-After", String(decision.retryAfterSeconds))
+		jsonRpcError(res, 429, "Too many requests from this address. Wait a moment and try again.")
 	}
 
 const authenticate =
@@ -141,7 +157,9 @@ const cachedAuthorizationServerMetadata = (config: McpConfig) => {
 	let cached: { body: unknown; fetchedAt: number } | null = null
 	return async (): Promise<unknown> => {
 		if (cached && Date.now() - cached.fetchedAt < METADATA_CACHE_MS) return cached.body
-		const response = await fetch(`${config.apiUrl}/.well-known/oauth-authorization-server`)
+		const response = await fetch(`${config.apiUrl}/.well-known/oauth-authorization-server`, {
+			signal: AbortSignal.timeout(METADATA_TIMEOUT_MS),
+		})
 		if (!response.ok) throw new Error(`Authorization server metadata returned ${response.status}`)
 		cached = { body: await response.json(), fetchedAt: Date.now() }
 		return cached.body
@@ -164,6 +182,10 @@ export const createMcpApp = ({ config, resolver }: AppDependencies): express.Exp
 	const mcpPath = new URL(config.resource).pathname || "/mcp"
 	const metadata = protectedResourceMetadata(config)
 	const authorizationServerMetadata = cachedAuthorizationServerMetadata(config)
+	const requestLimiter = createFixedWindowLimiter({
+		limit: config.requestsPerMinute,
+		windowMs: RATE_LIMIT_WINDOW_MS,
+	})
 	const bodyLimit = Math.ceil(config.maxUploadBytes * BASE64_OVERHEAD + JSON_ENVELOPE_BYTES)
 
 	app.use(allowAnyOrigin)
@@ -195,6 +217,7 @@ export const createMcpApp = ({ config, resolver }: AppDependencies): express.Exp
 
 	app.post(
 		mcpPath,
+		limitRequestsPerAddress(requestLimiter),
 		rejectForeignOrigins(config),
 		authenticate(config, resolver),
 		express.json({ limit: bodyLimit }),

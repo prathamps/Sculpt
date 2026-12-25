@@ -7,13 +7,13 @@ import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/context/AuthContext"
-import { authToasts, errorUtils } from "@/lib/auth-toasts"
+import { authToasts, errorUtils } from "@/features/auth/auth-toasts"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { Label } from "@/components/ui/label"
-import { OAuthButtons } from "@/components/OAuthButtons"
-import { TwoFactorChallengeForm } from "@/components/TwoFactorChallengeForm"
+import { OAuthButtons } from "@/features/auth/OAuthButtons"
+import { TwoFactorChallengeForm } from "@/features/auth/TwoFactorChallengeForm"
 import { toast } from "sonner"
-import { withDestination } from "@/lib/sign-in-destination"
+import { withDestination } from "@/features/auth/sign-in-destination"
 
 function LoginPageInner() {
 	const [email, setEmail] = useState("")

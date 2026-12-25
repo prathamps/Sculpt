@@ -40,6 +40,37 @@ interface OAuthUserInput {
 	avatarUrl?: string | null
 }
 
+const claimUnverifiedAccount = async (
+	existing: SafeUser,
+	identity: OAuthUserInput
+): Promise<SafeUser> => {
+	const user = await prisma.user.update({
+		where: { id: existing.id },
+		data: {
+			provider: identity.provider,
+			providerId: identity.providerId,
+			avatarUrl: existing.avatarUrl ?? identity.avatarUrl ?? null,
+			password: null,
+			totpSecret: null,
+			totpPendingSecret: null,
+			totpEnabledAt: null,
+			totpLastStep: null,
+			tokenVersion: { increment: 1 },
+		},
+	})
+	await prisma.mfaRecoveryCode.deleteMany({ where: { userId: user.id } })
+	forgetCachedSessions(user.id)
+	await endDelegatedAccess(user.id, "signed_out_everywhere")
+	await recordAudit({
+		action: "user.oauth_linked",
+		targetType: "user",
+		targetId: user.id,
+		actorId: user.id,
+		metadata: { provider: identity.provider, priorCredentialsRevoked: true },
+	})
+	return user
+}
+
 export const findOrCreateOAuthUser = async (
 	data: OAuthUserInput
 ): Promise<SafeUser | null> => {
@@ -63,22 +94,7 @@ export const findOrCreateOAuthUser = async (
 
 	if (existing) {
 		if (!data.emailVerified || existing.providerId) return null
-		const user = await prisma.user.update({
-			where: { id: existing.id },
-			data: {
-				provider: data.provider,
-				providerId: data.providerId,
-				avatarUrl: existing.avatarUrl ?? data.avatarUrl ?? null,
-			},
-		})
-		await recordAudit({
-			action: "user.oauth_linked",
-			targetType: "user",
-			targetId: user.id,
-			actorId: user.id,
-			metadata: { provider: data.provider },
-		})
-		return user
+		return claimUnverifiedAccount(existing, data)
 	}
 
 	const created = await prisma.user.create({

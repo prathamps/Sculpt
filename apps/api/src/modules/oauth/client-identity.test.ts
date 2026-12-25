@@ -5,8 +5,15 @@ describe("client identity", () => {
 	it("matches an app name against the host it really uses", () => {
 		expect(nameMatchesHost("Claude", "claude.ai")).toBe(true)
 		expect(nameMatchesHost("ChatGPT", "chatgpt.com")).toBe(true)
-		expect(nameMatchesHost("Claude", "claude-login.evil.example")).toBe(true)
+		expect(nameMatchesHost("Claude", "app.claude.ai:8443")).toBe(true)
 		expect(nameMatchesHost("Claude", "evil.example")).toBe(false)
+	})
+
+	it("never lets a subdomain or a lookalike label vouch for an app's name", () => {
+		expect(nameMatchesHost("Claude", "claude.attacker.io")).toBe(false)
+		expect(nameMatchesHost("Claude", "claude-login.evil.example")).toBe(false)
+		expect(nameMatchesHost("Claude", "notclaude.ai")).toBe(false)
+		expect(nameMatchesHost("Claude", "localhost")).toBe(false)
 	})
 
 	it("ignores generic words that say nothing about who the app is", () => {

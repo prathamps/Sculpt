@@ -2,7 +2,7 @@ import fs from "fs/promises"
 import { mkdirSync, readFileSync, writeFileSync } from "fs"
 import path from "path"
 import { randomUUID } from "crypto"
-import { ImageVersion, ProxyStatus } from "@prisma/client"
+import { AssetVersion, ProxyStatus } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
 import { logger } from "../../lib/logger"
 import { io } from "../../realtime/socket"
@@ -55,10 +55,10 @@ export interface RenditionJob {
 	sourcePath: string
 }
 
-export const emitVersionUpdated = (version: ImageVersion): void => {
-	io.to(`imageVersion:${version.id}`).emit("version-updated", {
+export const emitVersionUpdated = (version: AssetVersion): void => {
+	io.to(`assetVersion:${version.id}`).emit("version-updated", {
 		id: version.id,
-		imageId: version.imageId,
+		assetId: version.assetId,
 		proxyUrl: version.proxyUrl,
 		proxyLowUrl: version.proxyLowUrl,
 		proxyStatus: version.proxyStatus,
@@ -75,7 +75,7 @@ export const markVersionFailed = async (
 ): Promise<void> => {
 	logger.error("Media rendition failed", error, { versionId })
 	try {
-		const version = await prisma.imageVersion.update({
+		const version = await prisma.assetVersion.update({
 			where: { id: versionId },
 			data: { proxyStatus: ProxyStatus.FAILED },
 		})
@@ -88,7 +88,7 @@ export const markVersionFailed = async (
 }
 
 const claimJob = async (versionId: string): Promise<void> => {
-	await prisma.imageVersion
+	await prisma.assetVersion
 		.update({
 			where: { id: versionId },
 			data: { proxyOwner: INSTANCE_ID },

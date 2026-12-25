@@ -11,6 +11,7 @@ import {
 import { StoredAsset, assetForStoredPath, storedPathOf } from "./media-access.service"
 import { recordAuditOnce } from "../audit/audit.service"
 import { respondWithError } from "../../lib/http"
+import { AuditTarget } from "../audit/audit-targets"
 
 const PRESIGNED_URL_TTL_SECONDS = 300
 
@@ -23,10 +24,10 @@ const setNonExecutableHeaders = (res: Response): void => {
 	res.setHeader("Cache-Control", "private, max-age=3600")
 }
 
-const hasViewableProxy = async (imageVersionId: string | null): Promise<boolean> => {
-	if (!imageVersionId) return false
-	const version = await prisma.imageVersion.findUnique({
-		where: { id: imageVersionId },
+const hasViewableProxy = async (assetVersionId: string | null): Promise<boolean> => {
+	if (!assetVersionId) return false
+	const version = await prisma.assetVersion.findUnique({
+		where: { id: assetVersionId },
 		select: { proxyUrl: true },
 	})
 	return !!version?.proxyUrl
@@ -36,14 +37,14 @@ const originalIsWithheld = async (
 	asset: StoredAsset,
 	mayDownload: boolean
 ): Promise<boolean> =>
-	asset.kind === "ORIGINAL" && !mayDownload && (await hasViewableProxy(asset.imageVersionId))
+	asset.kind === "ORIGINAL" && !mayDownload && (await hasViewableProxy(asset.assetVersionId))
 
 const recordAccess = (userId: string, storedPath: string, asset: StoredAsset) =>
 	AUDITED_ASSET_KINDS.has(asset.kind)
 		? recordAuditOnce(`${userId}:${storedPath}`, {
 				action: "media.accessed",
-				targetType: asset.imageVersionId ? "imageVersion" : "mediaAsset",
-				targetId: asset.imageVersionId ?? storedPath,
+				targetType: asset.assetVersionId ? AuditTarget.assetVersion : AuditTarget.storedFile,
+				targetId: asset.assetVersionId ?? storedPath,
 				actorId: userId,
 				metadata: { projectId: asset.projectId, kind: asset.kind, storedPath },
 			})

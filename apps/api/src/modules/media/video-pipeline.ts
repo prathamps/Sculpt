@@ -114,7 +114,7 @@ const buildProxy = async (job: VideoProxyJob): Promise<void> => {
 		const thumbnailUrl = job.needsPoster ? await buildPoster(job) : null
 		if (thumbnailUrl) storedUrls.push(thumbnailUrl)
 
-		const version = await prisma.imageVersion.update({
+		const version = await prisma.assetVersion.update({
 			where: { id: job.versionId },
 			data: {
 				proxyUrl,
@@ -125,16 +125,16 @@ const buildProxy = async (job: VideoProxyJob): Promise<void> => {
 				...(details.startTimecode ? { startTimecode: details.startTimecode } : {}),
 				...(thumbnailUrl ? { thumbnailUrl } : {}),
 			},
-			include: { image: { select: { projectId: true } } },
+			include: { asset: { select: { projectId: true } } },
 		})
 
 		await recordProjectAssets(
 			[
-				{ url: proxyUrl, kind: "PROXY", imageVersionId: version.id },
-				{ url: proxyLowUrl, kind: "PROXY", imageVersionId: version.id },
-				{ url: thumbnailUrl, kind: "THUMBNAIL", imageVersionId: version.id },
+				{ url: proxyUrl, kind: "PROXY", assetVersionId: version.id },
+				{ url: proxyLowUrl, kind: "PROXY", assetVersionId: version.id },
+				{ url: thumbnailUrl, kind: "THUMBNAIL", assetVersionId: version.id },
 			],
-			version.image.projectId
+			version.asset.projectId
 		)
 		emitVersionUpdated(version)
 	} catch (error) {

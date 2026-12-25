@@ -1,4 +1,4 @@
-export type AuthMethod = "session" | "oauth" | "personal_access_token"
+export type AuthMethod = "session" | "oauth" | "personal_access_token" | "agent_run"
 
 export interface RequestAuth {
 	method: AuthMethod

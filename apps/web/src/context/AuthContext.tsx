@@ -16,7 +16,7 @@ import {
 	api,
 } from "@/lib/api"
 import { ignoreFailure } from "@/lib/errors"
-import { safeDestination } from "@/lib/sign-in-destination"
+import { safeDestination } from "@/features/auth/sign-in-destination"
 import { toast } from "sonner"
 
 interface User {

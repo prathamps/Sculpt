@@ -12,6 +12,7 @@ import {
 	notePersonalTokenUsed,
 	verifyPersonalAccessToken,
 } from "./personal-tokens.service"
+import { isAgentRunToken, verifyAgentRunToken } from "../agents/agent-run-tokens"
 
 const DELEGATED_USER_CACHE_MS = 5000
 const BEARER_PATTERN = /^Bearer\s+([A-Za-z0-9\-._~+/]+=*)$/i
@@ -83,10 +84,29 @@ const identityFromPersonalToken = async (token: string): Promise<BearerIdentity 
 	}
 }
 
-export const authenticateBearerToken = (token: string): Promise<BearerIdentity | null> =>
-	isPersonalAccessToken(token)
-		? identityFromPersonalToken(token)
-		: identityFromAccessToken(token)
+const identityFromAgentRunToken = async (token: string): Promise<BearerIdentity | null> => {
+	const verified = await verifyAgentRunToken(token)
+	if (!verified) return null
+	const user = await userById(verified.userId)
+	if (!user || user.kind !== "AGENT") return null
+	return {
+		user,
+		auth: {
+			method: "agent_run",
+			scopes: new Set(verified.scopes),
+			clientId: null,
+			grantId: null,
+			tokenId: verified.runId,
+			actorClientId: `agent:${verified.agentId}`,
+		},
+	}
+}
+
+export const authenticateBearerToken = (token: string): Promise<BearerIdentity | null> => {
+	if (isPersonalAccessToken(token)) return identityFromPersonalToken(token)
+	if (isAgentRunToken(token)) return identityFromAgentRunToken(token)
+	return identityFromAccessToken(token)
+}
 
 export const protectedResourceMetadataUrl = (): string =>
 	`${apiResource()}/.well-known/oauth-protected-resource`

@@ -17,7 +17,7 @@ export interface ReviewMarker {
 }
 
 export interface VersionMarkers {
-	imageName: string
+	assetName: string
 	versionName: string
 	base: TimecodeBase
 	startTimecode: string | null
@@ -41,7 +41,7 @@ export const buildVersionMarkers = async (
 	versionId: string,
 	includeInternal: boolean
 ): Promise<VersionMarkers | null> => {
-	const version = await prisma.imageVersion.findUnique({
+	const version = await prisma.assetVersion.findUnique({
 		where: { id: versionId },
 		select: {
 			mediaType: true,
@@ -49,7 +49,7 @@ export const buildVersionMarkers = async (
 			frameRate: true,
 			duration: true,
 			startTimecode: true,
-			image: { select: { name: true } },
+			asset: { select: { name: true } },
 			comments: {
 				where: {
 					parentId: null,
@@ -89,7 +89,7 @@ export const buildVersionMarkers = async (
 	})
 
 	return {
-		imageName: version.image.name,
+		assetName: version.asset.name,
 		versionName: version.versionName,
 		base,
 		startTimecode: version.startTimecode,
@@ -121,7 +121,7 @@ export const renderResolveEdl = (
 	startFrames: number
 ): string => {
 	const { base } = markers
-	const title = edlField(singleLine(`${markers.imageName} - ${markers.versionName}`))
+	const title = edlField(singleLine(`${markers.assetName} - ${markers.versionName}`))
 	const lines = [
 		`TITLE: ${title}`,
 		`FCM: ${base.dropFrame ? "DROP FRAME" : "NON-DROP FRAME"}`,
@@ -160,7 +160,7 @@ export const renderFcp7Xml = (
 	startFrames: number
 ): string => {
 	const { base } = markers
-	const name = xmlEscape(`${markers.imageName} - ${markers.versionName} (review)`)
+	const name = xmlEscape(`${markers.assetName} - ${markers.versionName} (review)`)
 	const markerXml = markers.markers
 		.map((marker) => {
 			const out =

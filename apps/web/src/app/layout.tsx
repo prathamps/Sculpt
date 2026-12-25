@@ -1,7 +1,7 @@
 import "@/app/globals.css"
 import { Inter } from "next/font/google"
 import { AuthProvider } from "@/context/AuthContext"
-import { AdminAuthProvider } from "@/context/AdminAuthContext"
+import { AdminAuthProvider } from "@/features/admin/AdminAuthContext"
 import { SocketProvider } from "@/context/SocketContext"
 import { Toaster } from "sonner"
 
@@ -35,7 +35,7 @@ export default function RootLayout({
 	children: React.ReactNode
 }) {
 	return (
-		<html lang="en" suppressHydrationWarning>
+		<html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
 			<head>
 				<script dangerouslySetInnerHTML={{ __html: themeScript }} />
 			</head>
